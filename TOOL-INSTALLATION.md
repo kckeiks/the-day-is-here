@@ -148,13 +148,131 @@ just to complete this step.
 
 ## Step 2: read the tool checks and install what is missing
 
-Look through the report before installing anything:
+Open **Start → Windows PowerShell** (ordinary PowerShell is fine; no administrator
+access needed). Paste this entire block and press Enter. It checks this PC and
+prints a result for each tool, so you do not need to search the earlier report.
+Run it again after installing missing tools.
 
-- **C++ compiler:** the Visual Studio section should list an MSVC toolset folder
-  beginning with `14.44` and `Has_x64_Compiler` should be `True`. If either is
-  missing, follow Step 3 to install or modify Visual Studio.
+`PASS` means the requested installation files or command were detected. It does
+not replace the first Unreal compile/package test. `MISSING` tells you which
+installation step to follow. `INFO` records a tool that needs no immediate action.
+Missing tools are expected on a PC that has not been set up yet.
+
+```powershell
+& {
+    # Find VS 2022 17.14 even when its compiler is not on PowerShell's PATH.
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vsInstalls = @()
+    if (Test-Path $vswhere) {
+        $vsJson = & $vswhere -products '*' -version '[17.14,17.15)' -format json
+        $vsInstalls = @($vsJson | ConvertFrom-Json | Where-Object {
+            $_.isComplete -and $_.isLaunchable
+        })
+    }
+    if ($vsInstalls.Count -gt 0) {
+        foreach ($vs in $vsInstalls) {
+            Write-Host "PASS Visual Studio $($vs.installationVersion): $($vs.installationPath)"
+        }
+    } else {
+        Write-Host 'MISSING Visual Studio 2022 17.14: follow Step 3.'
+    }
+
+    $compilers = @(
+        foreach ($vs in $vsInstalls) {
+            $msvcRoot = Join-Path $vs.installationPath 'VC\Tools\MSVC'
+            if (Test-Path $msvcRoot) {
+                Get-ChildItem $msvcRoot -Directory -Filter '14.44.*' | ForEach-Object {
+                    $compiler = Join-Path $_.FullName 'bin\Hostx64\x64\cl.exe'
+                    if (Test-Path $compiler) { $compiler }
+                }
+            }
+        }
+    )
+    if ($compilers.Count -gt 0) {
+        foreach ($compiler in $compilers) {
+            $version = (Get-Item $compiler).VersionInfo.FileVersion
+            Write-Host "PASS MSVC 14.44 x64 compiler: $compiler (file version $version)"
+        }
+    } else {
+        Write-Host 'MISSING MSVC 14.44 x64 compiler in VS 17.14: follow Step 3, Individual components.'
+    }
+
+    $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+    $sdkFiles = 'Include\10.0.22621.0\um\Windows.h',
+        'Include\10.0.22621.0\ucrt\stdio.h',
+        'Lib\10.0.22621.0\um\x64\kernel32.lib',
+        'Lib\10.0.22621.0\ucrt\x64\ucrt.lib',
+        'bin\10.0.22621.0\x64\rc.exe'
+    $missingSdkFiles = @($sdkFiles | Where-Object {
+        -not (Test-Path (Join-Path $sdkRoot $_))
+    })
+    if ($missingSdkFiles.Count -eq 0) {
+        Write-Host 'PASS Windows SDK 10.0.22621.0: headers, x64 libraries and resource compiler detected.'
+    } else {
+        Write-Host 'MISSING Windows SDK 10.0.22621.0 components: follow Step 3, Individual components.'
+        $missingSdkFiles | ForEach-Object { Write-Host "  Missing: $_" }
+    }
+
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        $gitVersion = & git --version 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "PASS Git: $gitVersion"
+            $lfsVersion = & git lfs version 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "PASS Git LFS: $lfsVersion"
+            } else {
+                Write-Host 'MISSING Git LFS: use the Git LFS installation link below.'
+            }
+        } else {
+            Write-Host 'MISSING working Git command: reinstall Git using the instructions below.'
+        }
+    } else {
+        Write-Host 'MISSING Git: run the Git installation command below, then reopen PowerShell.'
+    }
+
+    if (Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue) {
+        $sdks = @(& dotnet --list-sdks 2>&1)
+        if ($LASTEXITCODE -eq 0 -and $sdks.Count -gt 0) {
+            Write-Host 'INFO System .NET SDKs detected:'
+            $sdks | ForEach-Object { Write-Host "  $_" }
+        } else {
+            Write-Host 'INFO No working system .NET SDK detected. See the .NET guidance below.'
+        }
+    } else {
+        Write-Host 'INFO No dotnet command on PATH. See the .NET guidance below.'
+    }
+
+    if (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue) {
+        Write-Host 'INFO winget detected; you can use the installation commands below.'
+    } else {
+        Write-Host 'INFO winget not detected; use the linked manual installers below.'
+    }
+}
+```
+
+**Check your result:** a configured PC should print `PASS` for Visual Studio,
+MSVC, Windows SDK, Git, and Git LFS. For example:
+
+```text
+PASS Visual Studio 17.14...: C:\Program Files\Microsoft Visual Studio\2022\Community
+PASS MSVC 14.44 x64 compiler: ...\cl.exe (file version ...)
+PASS Windows SDK 10.0.22621.0: headers, x64 libraries and resource compiler detected.
+PASS Git: git version ...
+PASS Git LFS: git-lfs/...
+```
+
+If you see `MISSING`, use its instruction and the installation links below.
+The checks use the standard Visual Studio Installer and Windows SDK locations;
+if you installed those components in custom locations, send the output and those
+paths before reinstalling them. This block only inspects files and runs version
+commands; it does not install or change anything.
+
+### What to do about each result
+
+- **Visual Studio, C++ compiler, or Windows SDK marked `MISSING`:** follow Step 3
+  to install or modify Visual Studio, then rerun the block above.
 - **`cl.exe` not found on PATH:** this is normal in ordinary PowerShell, even with
-  Visual Studio installed. The MSVC folder check above is more useful here.
+  Visual Studio installed. Use the `PASS MSVC` result above for this check.
   To inspect the actual compiler, open **x64 Native Tools Command Prompt for
   VS 2022** from Start and run `cl`. It prints the compiler version and may then
   report that no source file was supplied; that is expected for this check.
