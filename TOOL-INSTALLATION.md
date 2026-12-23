@@ -76,7 +76,10 @@ $report = & {
         & $vswhere -products '*' -property installationPath | ForEach-Object {
             $toolsPath = Join-Path $_ 'VC\Tools\MSVC'
             if (Test-Path $toolsPath) {
-                Get-ChildItem $toolsPath -Directory | Select-Object Name |
+                Get-ChildItem $toolsPath -Directory |
+                    Select-Object Name, @{Name='Has_x64_Compiler';Expression={
+                        Test-Path (Join-Path $_.FullName 'bin\Hostx64\x64\cl.exe')
+                    }} |
                     Format-Table -AutoSize | Out-String
             }
         }
@@ -91,6 +94,35 @@ $report = & {
             Format-Table -AutoSize | Out-String
     } else {
         'Windows SDK headers were not found in their usual location.'
+    }
+
+    '=== .NET SDKs (C# build tooling) ==='
+    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+        dotnet --list-sdks
+        dotnet --list-runtimes
+    } else {
+        'dotnet was not found on PATH.'
+    }
+
+    '=== Git and Git LFS ==='
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        git --version
+        git lfs version
+    } else {
+        'Git was not found on PATH.'
+    }
+
+    '=== Programming language and build commands on PATH ==='
+    $commands = 'cl.exe', 'clang.exe', 'gcc.exe', 'cmake.exe', 'ninja.exe',
+        'dotnet.exe', 'py.exe', 'python.exe', 'node.exe', 'npm.cmd',
+        'rustc.exe', 'cargo.exe', 'go.exe', 'java.exe', 'javac.exe'
+    foreach ($commandName in $commands) {
+        $found = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue
+        if ($found) {
+            $found | Select-Object Name, Source | Format-Table -AutoSize | Out-String
+        } else {
+            "$commandName : not found on PATH"
+        }
     }
 
     '=== Package manager ==='
@@ -131,7 +163,70 @@ just to complete this step.
 **Next:** if this PC will develop/build the game, continue. If it is only for
 playtesting or you are undecided, you can stop here and send the report first.
 
-## Step 3: check the versions you are about to install
+## Step 3: read the tool checks and install what is missing
+
+Look through the report before installing anything:
+
+- **C++ compiler:** the Visual Studio section should list an MSVC toolset folder
+  beginning with `14.44` and `Has_x64_Compiler` should be `True`. If either is
+  missing, follow Step 4 to install or modify Visual Studio.
+- **`cl.exe` not found on PATH:** this is normal in ordinary PowerShell, even with
+  Visual Studio installed. The MSVC folder check above is more useful here.
+  To inspect the actual compiler, open **x64 Native Tools Command Prompt for
+  VS 2022** from Start and run `cl`. It prints the compiler version and may then
+  report that no source file was supplied; that is expected for this check.
+- **.NET/C#:** `dotnet --list-sdks` lists installed SDKs. An empty SDK list means
+  the command is installed but no system SDK is available. Report what you see;
+  use Unreal's supplied build tooling first rather than installing unrelated SDK
+  versions. If a build specifically requests .NET 8, use the
+  [Microsoft .NET 8 download page](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+  and choose **SDK → Windows → x64** for an Intel/AMD PC. An SDK includes the
+  compiler; installing only a runtime is insufficient for development.
+- **Git:** if missing, install it with the command below or the
+  [official Git for Windows installer](https://git-scm.com/downloads/win).
+- **Git LFS:** `git lfs version` should print a version. If Git reports that `lfs`
+  is not a command, install it from [Git LFS](https://git-lfs.com/), reopen
+  PowerShell, and run the checks again.
+
+To install Git using PowerShell:
+
+```powershell
+winget install --id Git.Git --exact --source winget
+```
+
+Close and reopen PowerShell after installation, then check:
+
+```powershell
+git --version
+git lfs version
+```
+
+Once both work, enable Git LFS for your Windows user account:
+
+```powershell
+git lfs install
+```
+
+**Other languages are an inventory, not a prerequisite list.** This Unreal C++
+project does not currently require separate Python, Node.js, Rust, Go, Java,
+GCC, Clang, CMake, or Ninja installations. Their absence does not block setup.
+A reported path shows that a command is discoverable, not that the installation
+works. In particular, `python.exe` under `WindowsApps` can be a Microsoft Store
+alias rather than an installed Python interpreter.
+
+If you later need one of those languages for a separate task, use its official
+installer instructions:
+
+- [Python for Windows](https://www.python.org/downloads/windows/)
+- [Node.js](https://nodejs.org/en/download)
+- [Rust](https://www.rust-lang.org/tools/install)
+- [Go](https://go.dev/doc/install)
+- [Microsoft OpenJDK for Java](https://learn.microsoft.com/en-us/java/openjdk/download)
+- [CMake](https://cmake.org/download/)
+
+**Next:** use the following baseline for the Unreal development tools.
+
+### Versions for the first playable
 
 - **Unreal Engine: 5.7.4**, the released hotfix, installed through Epic Games Launcher.
 - **Visual Studio Community 2022: 17.14**, with the latest available 17.14 servicing update.
