@@ -1,29 +1,14 @@
 # Walkthrough: prepare your Windows PC for The Day Is Here
 
-Follow this walkthrough on each person's Windows PC. Start by collecting the
-PC's information, then install the development tools on whichever PC or PCs will
-build the game. You do not need to choose the build PC before collecting the report.
+Both of you will develop and build the game on your Windows PCs. Complete this
+walkthrough on each PC to install the same Unreal Engine and Visual Studio
+toolchain and collect the information needed to check your setup.
 
-The PC used to edit and build the project needs Unreal Engine and Visual Studio.
-A PC used only to test a packaged build does not need either tool. The packaged
-build will include instructions for its runtime prerequisites when available.
-
-## Step 1: decide what you want this PC to do
-
-Choose one of these roles for now:
-
-- **Develop and build:** you want to edit the game or produce the Windows build.
-  Complete every step below.
-- **Playtest only:** you want to run the build your friend shares with you.
-  Complete Step 2 and share the report. You can stop there until a packaged build
-  is ready; you do not need to download the development tools.
-- **Undecided:** complete Step 2 first. Share the report so we can help choose.
-
-**Before continuing:** if this is a development PC, plan for **200 GB of free SSD
+**Before continuing:** plan for **200 GB of free SSD
 space** for the initial tools, project, caches, and packaged builds. This is our
 working allowance, not an exact installer size.
 
-## Step 2: collect your Windows and hardware information
+## Step 1: collect your Windows and hardware information
 
 Open **PowerShell** from the Start menu. Administrator access is not required for
 this report. Copy and paste the entire block below. It prints the report and saves
@@ -143,7 +128,6 @@ bar, and open `the-day-is-here-windows-info.txt` to confirm the report exists.
 
 Share the report with the person helping set up the project. Also tell them:
 
-- Which PC you want to use to build the game, or whether that is undecided.
 - The graphics card's dedicated VRAM amount: **Task Manager → Performance → GPU**.
   The report does not attempt to infer VRAM from Windows' unreliable `AdapterRAM` field.
 - Whether the intended installation drive is an SSD. Some storage drivers report
@@ -160,16 +144,15 @@ product keys, serial numbers, or account credentials.
 report. Missing tools are useful information; you do not need to install them
 just to complete this step.
 
-**Next:** if this PC will develop/build the game, continue. If it is only for
-playtesting or you are undecided, you can stop here and send the report first.
+**Next:** check the installed tools, then install anything missing.
 
-## Step 3: read the tool checks and install what is missing
+## Step 2: read the tool checks and install what is missing
 
 Look through the report before installing anything:
 
 - **C++ compiler:** the Visual Studio section should list an MSVC toolset folder
   beginning with `14.44` and `Has_x64_Compiler` should be `True`. If either is
-  missing, follow Step 4 to install or modify Visual Studio.
+  missing, follow Step 3 to install or modify Visual Studio.
 - **`cl.exe` not found on PATH:** this is normal in ordinary PowerShell, even with
   Visual Studio installed. The MSVC folder check above is more useful here.
   To inspect the actual compiler, open **x64 Native Tools Command Prompt for
@@ -244,7 +227,7 @@ You will install Visual Studio first, then Unreal Engine. Keep these version
 numbers handy when choosing downloads. More disk space may be needed as the
 project grows.
 
-## Step 4: install Visual Studio 2022
+## Step 3: install Visual Studio 2022
 
 If Visual Studio 2022 is already installed, skip the install command and follow
 the **Existing installation** instructions below.
@@ -293,7 +276,7 @@ the Unreal installation.
 Microsoft documents the [command-line installer options](https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=vs-2022)
 and [workload/component IDs](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-community?view=vs-2022).
 
-## Step 5: install Unreal Engine 5.7.4
+## Step 4: install Unreal Engine 5.7.4
 
 1. Download **Epic Games Launcher** from the
    [official Unreal Engine download page](https://www.unrealengine.com/download).
@@ -325,15 +308,14 @@ The launcher handles the account login, license acceptance, and engine version
 selection. Follow Epic's [engine installation guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/install-unreal-engine)
 if the launcher layout differs.
 
-## Step 6: send the final setup information
+## Step 5: send the final setup information
 
-Return to Step 2 and run the PowerShell block again. It overwrites the earlier
+Return to Step 1 and run the PowerShell block again. It overwrites the earlier
 report with your updated installation information. Send the updated file and fill
 in this short checklist for your own PC:
 
 ```text
 PC label (choose a nickname, e.g. Alex's desktop):
-Role (develop/build, playtest only, or undecided):
 GPU dedicated VRAM:
 Installation drive is an SSD (yes/no/unsure):
 Unreal Engine version:
@@ -344,7 +326,7 @@ Unreal Editor opens successfully (yes/no/not installed):
 Installation errors, if any:
 ```
 
-Each tester should send their own report. Copy any errors exactly so we can
+Each developer should send their own report. Copy any errors exactly so we can
 diagnose them.
 
 The next setup step is an authenticated Git/Git LFS checkout followed by the first
