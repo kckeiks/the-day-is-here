@@ -4,6 +4,13 @@ Both of you will develop and build the game on your Windows PCs. Complete this
 walkthrough on each PC to install the same Unreal Engine and Visual Studio
 toolchain and collect the information needed to check your setup.
 
+The report is for **Codex, the coding assistant helping us set up this project**.
+Each developer should share their own report in their Codex conversation about
+The Day Is Here. It lets Codex check hardware suitability, find missing or
+incompatible tools, and give instructions for that specific PC before the first
+Windows build. Running the commands only saves a local file; it does not upload
+or send anything automatically.
+
 **Before continuing:** plan for **200 GB of free SSD
 space** for the initial tools, project, caches, and packaged builds. This is our
 working allowance, not an exact installer size.
@@ -126,7 +133,11 @@ Write-Host "Report saved to: $reportPath"
 `Report saved to: ...`. Open File Explorer, paste `%USERPROFILE%` into its address
 bar, and open `the-day-is-here-windows-info.txt` to confirm the report exists.
 
-Share the report with the person helping set up the project. Also tell them:
+Keep this report for the final check in Step 5. If you need help choosing an
+installation drive or resolving an error before then, attach the file to your
+Codex conversation about this project now, or open it in Notepad and paste its
+contents into that chat. Include these details so Codex can assess storage and
+graphics requirements and tailor the setup instructions:
 
 - The graphics card's dedicated VRAM amount: **Task Manager → Performance → GPU**.
   The report does not attempt to infer VRAM from Windows' unreliable `AdapterRAM` field.
@@ -140,8 +151,8 @@ Review the report before sharing: Visual Studio's installer information can
 include local installation paths. It does not intentionally collect passwords,
 product keys, serial numbers, or account credentials.
 
-**If a command reports an error:** keep the output and share the error with the
-report. Missing tools are useful information; you do not need to install them
+**If a command reports an error:** keep the output and include the exact error
+when sharing the report with Codex. Missing tools are useful information; you do not need to install them
 just to complete this step.
 
 **Next:** check the installed tools, then install anything missing.
@@ -263,8 +274,8 @@ PASS Git LFS: git-lfs/...
 
 If you see `MISSING`, use its instruction and the installation links below.
 The checks use the standard Visual Studio Installer and Windows SDK locations;
-if you installed those components in custom locations, send the output and those
-paths before reinstalling them. This block only inspects files and runs version
+if you installed those components in custom locations, paste the output and those
+paths into your Codex project chat before reinstalling them. This block only inspects files and runs version
 commands; it does not install or change anything.
 
 ### What to do about each result
@@ -426,11 +437,25 @@ The launcher handles the account login, license acceptance, and engine version
 selection. Follow Epic's [engine installation guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/install-unreal-engine)
 if the launcher layout differs.
 
-## Step 5: send the final setup information
+## Step 5: ask Codex to verify your PC's setup
 
 Return to Step 1 and run the PowerShell block again. It overwrites the earlier
-report with your updated installation information. Send the updated file and fill
-in this short checklist for your own PC:
+report with your updated installation information. Then:
+
+1. Open your **Codex conversation for The Day Is Here**. The person already
+   working with Codex can use the existing project chat. Your friend can start
+   their own Codex chat and provide the repository link below for context.
+2. Attach `the-day-is-here-windows-info.txt` from your user folder. Alternatively,
+   open the file in Notepad and copy its contents into the chat.
+3. Paste the results of the Step 2 tool checks, followed by this request:
+
+   > I'm setting up a Windows PC to develop and build The Day Is Here.
+   > The repository is https://github.com/kckeiks/the-day-is-here; follow its
+   > TOOL-INSTALLATION.md. Review my environment report and tool-check results
+   > against the documented versions. Tell me what is missing or incompatible
+   > and the exact steps to fix it before we attempt the first Unreal build.
+
+4. Fill in and include this checklist for your own PC:
 
 ```text
 PC label (choose a nickname, e.g. Alex's desktop):
@@ -444,8 +469,16 @@ Unreal Editor opens successfully (yes/no/not installed):
 Installation errors, if any:
 ```
 
-Each developer should send their own report. Copy any errors exactly so we can
-diagnose them.
+**Why send it:** Codex uses the report to compare your installed engine, compiler,
+SDK, and Git tools with the project's baseline, flag hardware/storage constraints,
+and diagnose installation errors. This avoids guessing about your PC or starting
+a build with missing tools. The report helps assess readiness; a successful
+compile and packaged launch are still required to prove the setup works.
+
+Each developer should share their own report in their own project chat, because
+the two PCs may need different fixes. Copy any errors exactly. If your friend's
+Codex cannot access the private repository, they can paste this walkthrough into
+their chat as context instead; they do not need to make the repository public.
 
 The next setup step is an authenticated Git/Git LFS checkout followed by the first
 Windows build and packaging check. Installing these tools alone does not complete
