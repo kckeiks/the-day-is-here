@@ -30,6 +30,7 @@ if ($Action -eq 'Editor') {
     $Exe = Get-ChildItem -LiteralPath $Archive -Filter 'TheDayIsHere.exe' -File -Recurse |
         Sort-Object { $_.FullName.Length } | Select-Object -First 1
     if (-not $Exe) { throw "Packaging returned success but no TheDayIsHere.exe was found under $Archive." }
+    Copy-Item -LiteralPath "$PSScriptRoot\Host-LAN.cmd", "$PSScriptRoot\Join-LAN.cmd" -Destination $Exe.DirectoryName
     Write-Host "Package ready: $Archive"
     Write-Host "Launch: $($Exe.FullName)"
 }

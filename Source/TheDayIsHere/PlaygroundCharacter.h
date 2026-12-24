@@ -12,14 +12,28 @@ class THEDAYISHERE_API APlaygroundCharacter : public ACharacter
     GENERATED_BODY()
 
 public:
-    APlaygroundCharacter();
+    APlaygroundCharacter(const FObjectInitializer& ObjectInitializer);
+    FLinearColor GetPlayerColor() const;
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
+    virtual void BeginPlay() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 private:
+    UPROPERTY(ReplicatedUsing=ApplyPlayerColor)
+    uint8 ColorIndex = 0;
+
+    UFUNCTION()
+    void ApplyPlayerColor();
+
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> LimbParts;
+
     UPROPERTY(VisibleAnywhere, Category="Camera")
     TObjectPtr<UCameraComponent> FirstPersonCamera;
 

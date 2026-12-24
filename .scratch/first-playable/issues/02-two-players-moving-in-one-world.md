@@ -4,12 +4,12 @@
 
 **Blocked by:** 01: Packaged Windows playground.
 
-**Status:** ready-for-agent
+**Status:** Implemented. Packaged loopback verified. [Two-PC and movement checks pending](../TEST-RECORD-02.md).
 
-- [ ] A minimal host and direct/local-network join flow starts a listen-server session with two distinct player characters.
-- [ ] Each player has a first-person camera and sees the other player's identifiable placeholder body.
+- [x] A minimal host and direct/local-network join flow starts a listen-server session with two distinct player characters.
+- [x] Each player has a first-person camera and sees the other player's identifiable placeholder body.
 - [ ] Walking, running, jumping, and collision with arena geometry agree between host and guest.
-- [ ] Character movement uses Unreal's networking support, with authoritative gameplay state owned by the server.
+- [x] Character movement uses Unreal's networking support, with authoritative gameplay state owned by the server.
 - [ ] The test succeeds in separate packaged Windows processes on two machines, with host and guest roles exchanged.
 - [ ] Editor multi-instance testing remains available for fast development.
 

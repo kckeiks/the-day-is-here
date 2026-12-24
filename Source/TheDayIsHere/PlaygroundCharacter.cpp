@@ -1,5 +1,12 @@
 #include "PlaygroundCharacter.h"
 
+#include "PlaygroundMovement.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -9,15 +16,20 @@
 
 namespace
 {
+    const FColor PlayerColors[] = {
+        FColor(24, 210, 255), FColor(255, 130, 24), FColor(99, 239, 88), FColor(255, 90, 182),
+        FColor(252, 226, 42), FColor(162, 115, 255), FColor(255, 75, 71), FColor(68, 255, 196)
+    };
+
     constexpr float WalkSpeed = 450.f;
-    constexpr float RunSpeed = 700.f;
     constexpr float MinMantleHeight = 55.f;
     constexpr float LandingClearance = 4.f;
     constexpr float LiftDuration = 0.35f;
     constexpr float CrossDuration = 0.24f;
 }
 
-APlaygroundCharacter::APlaygroundCharacter()
+APlaygroundCharacter::APlaygroundCharacter(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer.SetDefaultSubobjectClass<UPlaygroundMovement>(ACharacter::CharacterMovementComponentName))
 {
     PrimaryActorTick.bCanEverTick = true;
     GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
@@ -30,16 +42,84 @@ APlaygroundCharacter::APlaygroundCharacter()
     FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
     FirstPersonCamera->bUsePawnControlRotation = true;
 
+    // Attach to the smoothed character mesh. Only the capsule handles collision.
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Unlit(
+        TEXT("/Engine/EngineDebugMaterials/LevelColorationUnlitMaterial.LevelColorationUnlitMaterial"));
+    auto AddPart = [this](FName Name, FVector Offset, FVector Scale, bool bLimb = false)
+    {
+        UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Part->SetupAttachment(GetMesh());
+        Part->SetStaticMesh(Cube.Object);
+        Part->SetMaterial(0, Unlit.Object);
+        (bLimb ? LimbParts : BodyParts).Add(Part);
+        Part->SetRelativeLocation(Offset);
+        Part->SetRelativeScale3D(Scale);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetOwnerNoSee(true);
+    };
+    AddPart(TEXT("Head"), FVector(0, 0, 70), FVector(.34, .34, .36));
+    AddPart(TEXT("Visor"), FVector(17, 0, 71), FVector(.05, .29, .12), true);
+    AddPart(TEXT("Torso"), FVector(0, 0, 16), FVector(.32, .44, .70));
+    AddPart(TEXT("LeftArm"), FVector(0, -30, 12), FVector(.16, .14, .68), true);
+    AddPart(TEXT("RightArm"), FVector(0, 30, 12), FVector(.16, .14, .68), true);
+    AddPart(TEXT("LeftLeg"), FVector(0, -12, -57), FVector(.22, .19, .78), true);
+    AddPart(TEXT("RightLeg"), FVector(0, 12, -57), FVector(.22, .19, .78), true);
+
     GetCharacterMovement()->bOrientRotationToMovement = false;
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
     GetCharacterMovement()->JumpZVelocity = 500.f;
     GetCharacterMovement()->AirControl = 0.25f;
 }
 
+void APlaygroundCharacter::BeginPlay()
+{
+    Super::BeginPlay();
+    if (HasAuthority())
+    {
+        // Reuse vacated colors without changing anyone else's identity.
+        bool Used[UE_ARRAY_COUNT(PlayerColors)] = {};
+        for (TActorIterator<APlaygroundCharacter> It(GetWorld()); It; ++It)
+        {
+            if (*It != this) Used[It->ColorIndex] = true;
+        }
+        for (uint8 Index = 0; Index < UE_ARRAY_COUNT(PlayerColors); ++Index)
+        {
+            if (!Used[Index])
+            {
+                ColorIndex = Index;
+                break;
+            }
+        }
+    }
+    ApplyPlayerColor();
+}
+
+FLinearColor APlaygroundCharacter::GetPlayerColor() const
+{
+    return FLinearColor::FromSRGBColor(PlayerColors[ColorIndex]);
+}
+
+void APlaygroundCharacter::ApplyPlayerColor()
+{
+    if (GetNetMode() == NM_DedicatedServer) return;
+    auto Tint = [](const TArray<TObjectPtr<UStaticMeshComponent>>& Parts, FLinearColor Color)
+    {
+        if (UMaterialInstanceDynamic* Material = Parts[0]->CreateDynamicMaterialInstance(0))
+        {
+            Material->SetVectorParameterValue(TEXT("Color"), Color);
+            for (UStaticMeshComponent* Part : Parts) Part->SetMaterial(0, Material);
+        }
+    };
+    Tint(BodyParts, GetPlayerColor());
+    Tint(LimbParts, GetPlayerColor() * 0.36f);
+}
+
 void APlaygroundCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APlaygroundCharacter, bIsMantling);
+    DOREPLIFETIME(APlaygroundCharacter, ColorIndex);
 }
 
 void APlaygroundCharacter::Tick(float DeltaSeconds)
@@ -76,12 +156,12 @@ void APlaygroundCharacter::MoveRight(float Value)
 
 void APlaygroundCharacter::StartSprint()
 {
-    GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
+    CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = true;
 }
 
 void APlaygroundCharacter::StopSprint()
 {
-    GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = false;
 }
 
 void APlaygroundCharacter::JumpOrMantle()

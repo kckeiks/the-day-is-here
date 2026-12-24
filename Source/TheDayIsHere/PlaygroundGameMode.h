@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
 #include "PlaygroundGameMode.generated.h"
 
 class UStaticMesh;
@@ -19,11 +20,23 @@ public:
 
 private:
     UPROPERTY()
+    TArray<TObjectPtr<APlayerStart>> ArenaStarts;
+};
+
+// GameState exists once per world on the server and on every joining client.
+UCLASS()
+class THEDAYISHERE_API APlaygroundGameState : public AGameStateBase
+{
+    GENERATED_BODY()
+
+public:
+    APlaygroundGameState();
+    virtual void PostInitializeComponents() override;
+
+private:
+    UPROPERTY()
     TObjectPtr<UStaticMesh> CubeMesh;
 
-    UPROPERTY()
-    TObjectPtr<APlayerStart> ArenaStart;
-
+    int32 BlockIndex = 0;
     void AddBlock(const FVector& Position, const FVector& Scale);
-    void CreateArena();
 };

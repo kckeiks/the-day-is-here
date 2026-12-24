@@ -9,6 +9,8 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerStart.h"
+#include "GameFramework/Pawn.h"
+#include "EngineUtils.h"
 #include "UObject/ConstructorHelpers.h"
 
 APlaygroundGameMode::APlaygroundGameMode()
@@ -16,6 +18,11 @@ APlaygroundGameMode::APlaygroundGameMode()
     DefaultPawnClass = APlaygroundCharacter::StaticClass();
     HUDClass = APlaygroundHUD::StaticClass();
 
+    GameStateClass = APlaygroundGameState::StaticClass();
+}
+
+APlaygroundGameState::APlaygroundGameState()
+{
     // The hard reference ensures Unreal's built-in placeholder cube is cooked.
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     CubeMesh = Cube.Object;
@@ -24,21 +31,46 @@ APlaygroundGameMode::APlaygroundGameMode()
 void APlaygroundGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
-    CreateArena();
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        const FVector Location(Index == 0 ? -1000 : -400, 0, 110);
+        const FRotator Rotation(0, Index == 0 ? 0 : 180, 0);
+        ArenaStarts.Add(GetWorld()->SpawnActor<APlayerStart>(Location, Rotation));
+    }
 }
 
 AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
-    return IsValid(ArenaStart) ? ArenaStart.Get() : Super::ChoosePlayerStart_Implementation(Player);
+    // Prefer the start farthest from the existing player, even if they moved.
+    APlayerStart* Best = nullptr;
+    double BestDistance = -1;
+    for (APlayerStart* Start : ArenaStarts)
+    {
+        if (!IsValid(Start)) continue;
+        double Distance = TNumericLimits<double>::Max();
+        for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+        {
+            Distance = FMath::Min(Distance, FVector::DistSquared(Start->GetActorLocation(), It->GetActorLocation()));
+        }
+        if (Distance > BestDistance)
+        {
+            Best = Start;
+            BestDistance = Distance;
+        }
+    }
+    return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
 }
 
-void APlaygroundGameMode::AddBlock(const FVector& Position, const FVector& Scale)
+void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scale)
 {
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    // Stable names let both peers resolve the same movement base.
+    Params.Name = FName(*FString::Printf(TEXT("ArenaBlock_%d"), BlockIndex++));
     AStaticMeshActor* Block = GetWorld()->SpawnActor<AStaticMeshActor>(Position, FRotator::ZeroRotator, Params);
     if (!Block) return;
 
+    Block->SetNetAddressable();
     UStaticMeshComponent* Mesh = Block->GetStaticMeshComponent();
     Mesh->SetMobility(EComponentMobility::Movable);
     Mesh->SetStaticMesh(CubeMesh);
@@ -46,8 +78,9 @@ void APlaygroundGameMode::AddBlock(const FVector& Position, const FVector& Scale
     Block->SetActorScale3D(Scale);
 }
 
-void APlaygroundGameMode::CreateArena()
+void APlaygroundGameState::PostInitializeComponents()
 {
+    Super::PostInitializeComponents();
     if (!ensure(CubeMesh)) return;
 
     // Unreal units are centimeters; built-in cube is 100 cm on each side.
@@ -73,7 +106,6 @@ void APlaygroundGameMode::CreateArena()
 
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    ArenaStart = GetWorld()->SpawnActor<APlayerStart>(FVector(-1000, 0, 110), FRotator::ZeroRotator, Params);
 
     // Movable lighting works without a lighting bake.
     ADirectionalLight* Sun = GetWorld()->SpawnActor<ADirectionalLight>(
