@@ -7,6 +7,11 @@ bool APlaygroundGameState::ClearPath(const FVector& From, const FVector& To) con
     return true;
 }
 
+bool APlaygroundGameState::IsOpenGround(const FVector& Point) const
+{
+    return FMath::Abs(Point.X) < 1550 && FMath::Abs(Point.Y) < 1550 && ClearPath(Point, Point);
+}
+
 void APlaygroundGameState::BuildChaseRoutes()
 {
     // The arena is static. Solve all corner-to-corner distances once per world.
@@ -16,7 +21,7 @@ void APlaygroundGameState::BuildChaseRoutes()
         for (double Y : {Box.Min.Y - 2, Box.Max.Y + 2})
         {
             const FVector Point(X, Y, 0);
-            if (FMath::Abs(X) < 1550 && FMath::Abs(Y) < 1550 && ClearPath(Point, Point))
+            if (IsOpenGround(Point))
                 Corners.Add(Point);
         }
     }
@@ -39,14 +44,14 @@ bool APlaygroundGameState::FindChaseWaypoint(const FVector& From, const FVector&
     // open standing spot within contact range, preferring this enemy's slot.
     const FVector Center(Player.X, Player.Y, 0);
     FVector End = Center + Offset;
-    if (!ClearPath(End, End))
+    if (!IsOpenGround(End))
     {
         bool Found = false;
         for (int32 I = 1; I < 12; ++I)
         {
             const int32 Step = (I % 2) ? (I + 1) / 2 : -I / 2;
             End = Center + Offset.RotateAngleAxis(Step * 30., FVector::UpVector);
-            if (ClearPath(End, End))
+            if (IsOpenGround(End))
             {
                 Found = true;
                 break;
@@ -60,7 +65,7 @@ bool APlaygroundGameState::FindChaseWaypoint(const FVector& From, const FVector&
 
 bool APlaygroundGameState::FindGroundWaypoint(const FVector& From, const FVector& End, FVector& Next) const
 {
-    if (FMath::Abs(End.X) >= 1550 || FMath::Abs(End.Y) >= 1550 || !ClearPath(End, End)) return false;
+    if (!IsOpenGround(End)) return false;
     if (ClearPath(From, End))
     {
         Next = End;

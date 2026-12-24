@@ -44,6 +44,7 @@ private:
     TArray<FBox> Obstacles;
     TArray<FVector> Corners;
     TArray<TArray<double>> PathLengths;
+    bool IsOpenGround(const FVector& Point) const;
     bool ClearPath(const FVector& From, const FVector& To) const;
     void BuildChaseRoutes();
 

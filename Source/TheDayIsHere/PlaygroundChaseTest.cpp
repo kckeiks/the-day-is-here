@@ -9,6 +9,21 @@
 #if UE_BUILD_DEVELOPMENT
 namespace
 {
+    enum class EPhase
+    {
+        Setup, NoPlayers, Sprint, Cover, Joining, GuestVisible, ReturnHost, HideGuest,
+        SwitchPlayer, ApproachGuest, OnStep, LeaveStep, Reacquire, Disconnect,
+        Unreachable, Resume, Done
+    };
+
+    // Keep the pawn connected and fully occluded from every possible search point.
+    void ConcealInPillar(APawn* Pawn)
+    {
+        Pawn->SetActorEnableCollision(false);
+        Pawn->GetMovementComponent()->Deactivate();
+        Pawn->SetActorLocation(FVector(800,750,98));
+    }
+
     FString EnemyPositions(UWorld* World)
     {
         FString Result;
@@ -53,7 +68,10 @@ namespace
                 const double X = FParse::Param(FCommandLine::Get(), TEXT("DoubleBack")) ? -120 : 120;
                 Pawn->TeleportTo(FVector(X,850,98), FRotator::ZeroRotator);
             }
-            if (Step >= 4 && Step <= 20)
+            if (Step == 20) ConcealInPillar(Pawn);
+            if (Step >= 160 && Step <= 205)
+                UE_LOG(LogTemp, Display, TEXT("Trail wander%s"), *EnemyPositions(World));
+            if (Step >= 4 && Step <= 30)
                 UE_LOG(LogTemp, Display, TEXT("Trail sample%s"), *EnemyPositions(World));
             if (Step == 20)
             {
@@ -99,7 +117,7 @@ void APlaygroundGameState::BeginPlay()
     FTimerHandle Sample;
     if (GetNetMode() == NM_Standalone) return TestHiddenRoute(GetWorld());
     GetWorldTimerManager().SetTimer(Sample, FTimerDelegate::CreateWeakLambda(this,
-        [this, Phase = 0, Time = 0, Resting = TWeakObjectPtr<APawn>(),
+        [this, Phase = EPhase::Setup, Time = 0, WasSearching = false, Resting = TWeakObjectPtr<APawn>(),
          LastSeen = TMap<APlaygroundEnemy*, double>(),
          Paused = TSet<APlaygroundEnemy*>(), Resumed = TSet<APlaygroundEnemy*>()]() mutable
     {
@@ -112,7 +130,7 @@ void APlaygroundGameState::BeginPlay()
         for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         {
             ++Count;
-            if (HasAuthority() && Phase == 0)
+            if (HasAuthority() && Phase == EPhase::Setup)
                 It->SetActorLocation(FVector((Count-2)*100, -100, 0));
             const FVector P = It->GetActorLocation();
 
@@ -127,10 +145,10 @@ void APlaygroundGameState::BeginPlay()
                 Searching &= It->Activity == Mode::Search;
                 Investigating &= It->Activity == Mode::Investigate;
                 Roaming &= It->Activity == Mode::Roam;
-                if (Phase == 2) LastSeen.Add(*It, It->SeenAt);
-                if (Phase == 3 && (!It->Sighting.Equals(FVector(0,300,0), 2) || It->SeenAt != LastSeen.FindRef(*It)))
+                if (Phase == EPhase::Sprint) LastSeen.Add(*It, It->SeenAt);
+                if (Phase == EPhase::Cover && (!It->Sighting.Equals(FVector(0,300,0), 2) || It->SeenAt != LastSeen.FindRef(*It)))
                     UE_LOG(LogTemp, Error, TEXT("Chase hidden observation changed"));
-                if (Phase == 13 && It->Activity == Mode::Roam)
+                if (Phase == EPhase::Resume && It->Activity == Mode::Roam)
                 {
                     if (!It->HasDestination && It->ResumeAt > GetWorld()->GetTimeSeconds()) Paused.Add(*It);
                     if (Paused.Contains(*It) && It->HasDestination && It->PreviousStop &&
@@ -143,10 +161,10 @@ void APlaygroundGameState::BeginPlay()
         if (Count != 3) return;
         if (!HasAuthority())
         {
-            if (AtGuest && Phase == 0)
+            if (AtGuest && Phase == EPhase::Setup)
             {
                 UE_LOG(LogTemp, Display, TEXT("Chase guest synchronized"));
-                ++Phase;
+                Phase = EPhase::Done;
             }
             return;
         }
@@ -154,14 +172,14 @@ void APlaygroundGameState::BeginPlay()
         APlayerController* Guest = nullptr;
         for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
             if (It->Get() != Host) Guest = It->Get();
-        if (Phase == 0 && Host && Host->GetPawn())
+        if (Phase == EPhase::Setup && Host && Host->GetPawn())
         {
             Resting = Host->GetPawn();
             Host->UnPossess();
             for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It) It->StartRoaming();
-            ++Phase;
+            Phase = EPhase::NoPlayers;
         }
-        else if (Phase == 1 && ++Time >= 5 && Resting.IsValid())
+        else if (Phase == EPhase::NoPlayers && ++Time >= 5 && Resting.IsValid())
         {
             if (Roaming) UE_LOG(LogTemp, Display, TEXT("Chase roaming without players"));
             int32 Index = 0;
@@ -170,90 +188,113 @@ void APlaygroundGameState::BeginPlay()
             Host->Possess(Resting.Get());
             Resting->TeleportTo(Start, FRotator::ZeroRotator);
             Time = 0;
-            Phase = 2;
+            Phase = EPhase::Sprint;
         }
-        else if (Phase == 2 && ++Time == 2)
+        else if (Phase == EPhase::Sprint && ++Time == 2)
         {
             // Break sight during active pursuit, then move laterally behind the wall.
 
             Host->GetPawn()->TeleportTo(FVector(0,850,98), FRotator::ZeroRotator);
             Time = 0;
-            Phase = 3;
+            Phase = EPhase::Cover;
         }
-        else if (Phase == 3)
+        else if (Phase == EPhase::Cover)
         {
             if (Time == 0 && Investigating) UE_LOG(LogTemp, Display, TEXT("Chase investigating"));
             if (++Time == 1) Host->GetPawn()->TeleportTo(FVector(150,850,98), FRotator::ZeroRotator);
             if (Time >= 3 && Searching)
             {
                 UE_LOG(LogTemp, Display, TEXT("Chase searched frozen sighting"));
-                Host->GetPawn()->TeleportTo(Start, FRotator::ZeroRotator);
-                ++Phase;
+                ConcealInPillar(Host->GetPawn());
+                WasSearching = true;
+                Phase = EPhase::Joining;
             }
         }
-        else if (Phase == 4 && AtStart)
+        else if (Phase == EPhase::Joining)
+        {
+            if (Guest && Guest->GetPawn())
+            {
+                Guest->GetPawn()->TeleportTo(Start, FRotator::ZeroRotator);
+                Phase = EPhase::GuestVisible;
+            }
+            else WasSearching = Searching;
+        }
+        else if (Phase == EPhase::GuestVisible && Guest && Guest->GetPawn())
+        {
+            bool Switched = WasSearching;
+            for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+                Switched &= It->Activity == APlaygroundEnemy::EActivity::Chase && It->WitnessedPawn.Get() == Guest->GetPawn();
+            if (Switched) UE_LOG(LogTemp, Display, TEXT("Chase guest interrupted search"));
+            Guest->GetPawn()->TeleportTo(FVector(0,850,98), FRotator::ZeroRotator);
+            APawn* Pawn = Host->GetPawn();
+            Pawn->SetActorLocation(Start);
+            Pawn->SetActorEnableCollision(true);
+            Pawn->GetMovementComponent()->Activate();
+            Phase = EPhase::ReturnHost;
+        }
+        else if (Phase == EPhase::ReturnHost && AtStart)
         {
             UE_LOG(LogTemp, Display, TEXT("Chase reached host"));
-            ++Phase;
+            Phase = EPhase::HideGuest;
         }
-        else if (Phase == 5 && Guest && Guest->GetPawn())
+        else if (Phase == EPhase::HideGuest && Guest && Guest->GetPawn())
         {
             Host->GetPawn()->TeleportTo(Finish, FRotator::ZeroRotator);
             Guest->GetPawn()->TeleportTo(FVector(0,850,98), FRotator::ZeroRotator);
-            ++Phase;
+            Phase = EPhase::SwitchPlayer;
         }
-        else if (Phase == 6 && Guest && Guest->GetPawn())
+        else if (Phase == EPhase::SwitchPlayer && Guest && Guest->GetPawn())
         {
             if (MovingWest) UE_LOG(LogTemp, Display, TEXT("Chase ignored closer hidden guest"));
             Guest->GetPawn()->TeleportTo(Across, FRotator::ZeroRotator);
-            ++Phase;
+            Phase = EPhase::ApproachGuest;
         }
-        else if (Phase == 7 && AtGuest && Guest)
+        else if (Phase == EPhase::ApproachGuest && AtGuest && Guest)
         {
             UE_LOG(LogTemp, Display, TEXT("Chase reached guest"));
             Time = 0;
-            ++Phase;
+            Phase = EPhase::OnStep;
         }
-        else if (Phase == 8 && Guest && Guest->GetPawn() && ++Time == 5)
+        else if (Phase == EPhase::OnStep && Guest && Guest->GetPawn() && ++Time == 5)
         {
             // The low step leaves the guest visible but too far from every edge.
             Guest->GetPawn()->TeleportTo(Step, FRotator::ZeroRotator);
             Time = 0;
-            ++Phase;
+            Phase = EPhase::LeaveStep;
         }
-        else if (Phase == 9 && Guest && Guest->GetPawn() && ++Time == 3)
+        else if (Phase == EPhase::LeaveStep && Guest && Guest->GetPawn() && ++Time == 3)
         {
             if (LeftGuest && Guest->GetPawn()->GetActorLocation().Equals(Step, 4))
                 UE_LOG(LogTemp, Display, TEXT("Chase switched from unreachable guest"));
             Guest->GetPawn()->TeleportTo(Across, FRotator::ZeroRotator);
-            ++Phase;
+            Phase = EPhase::Reacquire;
         }
-        else if (Phase == 10 && Guest && AtGuest)
+        else if (Phase == EPhase::Reacquire && Guest && AtGuest)
         {
             UE_LOG(LogTemp, Display, TEXT("Chase reacquired guest"));
-            ++Phase;
+            Phase = EPhase::Disconnect;
         }
-        else if (Phase == 11 && !Guest && AtFinish)
+        else if (Phase == EPhase::Disconnect && !Guest && AtFinish)
         {
             UE_LOG(LogTemp, Display, TEXT("Chase retargeted host"));
 
             Time = 0;
             Host->GetPawn()->TeleportTo(Step, FRotator::ZeroRotator);
-            ++Phase;
+            Phase = EPhase::Unreachable;
         }
-        else if (Phase == 12)
+        else if (Phase == EPhase::Unreachable)
         {
             if (++Time == 2 && Roaming)
             {
                 UE_LOG(LogTemp, Display, TEXT("Chase roaming after unreachable host"));
                 Host->UnPossess();
-                ++Phase;
+                Phase = EPhase::Resume;
             }
         }
-        else if (Phase == 13 && Resumed.Num() == 3)
+        else if (Phase == EPhase::Resume && Resumed.Num() == 3)
         {
             UE_LOG(LogTemp, Display, TEXT("Chase resumed roaming"));
-            ++Phase;
+            Phase = EPhase::Done;
         }
     }), .2f, true);
 #endif

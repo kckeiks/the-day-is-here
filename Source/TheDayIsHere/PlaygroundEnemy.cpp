@@ -164,7 +164,7 @@ bool APlaygroundEnemy::PickDestination(const APlaygroundGameState& Arena)
         const double Distance = FVector::Distance(Origin, Point);
         if (Searching)
         {
-            if (Distance > 800 || FVector::Distance(Here, Point) < 150) return;
+            if (Distance < 400 || Distance > 800 || FVector::Distance(Here, Point) < 150) return;
             for (const FVector& Past : Checked)
                 if (FVector::Distance(Past, Point) < 200) return;
         }
