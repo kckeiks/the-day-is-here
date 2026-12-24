@@ -1,4 +1,4 @@
-THE DAY IS HERE    /    PLAYTEST 04
+THE DAY IS HERE    /    PLAYTEST 06.1
 
 1. Both players extract the whole ZIP. Open Steam and sign into separate
    accounts that are friends. Run TheDayIsHere.exe on both PCs.
@@ -8,6 +8,11 @@ THE DAY IS HERE    /    PLAYTEST 04
    If the list is empty, allow time for Steam to update, then click Refresh.
    Make sure Steam shows the host as online and game activity is visible.
 5. Check for Connected: 2. Try walking, running, jumping and mantling.
+6. Three red enemies chase the nearest player they can see and reach.
+   Sprint with Shift to outrun them or hide behind a tall wall. Climb
+   away from the edge of a block to make them switch to a reachable
+   player. Break sight and double back. Watch them check your last
+   route, search nearby corners, then wander. Contact is harmless.
 
 Esc opens or closes the menu. Solo pauses. Online play keeps running.
 Play Solo works offline. Start Steam before launch for online features.

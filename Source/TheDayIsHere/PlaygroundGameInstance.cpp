@@ -18,7 +18,7 @@ namespace
 {
     const FName ProjectKey(TEXT("TDIH"));
     // Bump when changing the playground's network protocol or incompatible content.
-    const FString ProjectVersion(TEXT("TheDayIsHere-Win64-04-v1"));
+    const FString ProjectVersion(TEXT("TheDayIsHere-Win64-06.1-v2"));
 
     bool Compatible(const FOnlineSessionSearchResult& Result)
     {

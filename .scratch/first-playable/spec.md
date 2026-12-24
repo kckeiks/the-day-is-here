@@ -144,9 +144,9 @@ Late joining and reconnecting must work without restarting the host's world.
 
 ## Iteration 3: chase, contact death, and respawn
 
-- Add three placeholder enemies that always know the nearest living player's
-  position and chase using navigation around simple obstacles. They move slightly
-  slower than a running player. Sight, hearing, stealth, and stamina are deferred.
+- Add three placeholder enemies that chase the nearest visible, reachable living player
+  around simple obstacles at 80% of sprint speed. Walls block eye-level sight.
+  Investigate the last sighting and search nearby after losing sight. Roam without a trail. Hearing, stealth systems and stamina are deferred.
 - Run enemy targeting, movement decisions, and contact-death checks on the server.
 - Replicate enemy movement and player alive/dead state to both players.
 - On contact, mark the player dead, disable their movement, and display a simple

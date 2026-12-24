@@ -1,6 +1,7 @@
 #include "PlaygroundGameMode.h"
 
 #include "PlaygroundCharacter.h"
+#include "PlaygroundEnemy.h"
 #include "PlaygroundGameInstance.h"
 #include "PlaygroundHUD.h"
 #include "Components/DirectionalLightComponent.h"
@@ -20,6 +21,17 @@ APlaygroundGameMode::APlaygroundGameMode()
     HUDClass = APlaygroundHUD::StaticClass();
 
     GameStateClass = APlaygroundGameState::StaticClass();
+}
+
+void APlaygroundGameMode::StartPlay()
+{
+    Super::StartPlay();
+    const FVector Starts[] = {{1200, -1150, 0}, {1200, 1200, 0}, {-100, 1250, 0}};
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Starts); ++Index)
+    {
+        auto* Enemy = GetWorld()->SpawnActor<APlaygroundEnemy>(Starts[Index], FRotator(0, 180, 0));
+        if (ensure(Enemy)) Enemy->SetChaseSlot(Index);
+    }
 }
 
 APlaygroundGameState::APlaygroundGameState()
@@ -89,6 +101,15 @@ void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scal
     Mesh->SetStaticMesh(CubeMesh);
     Mesh->SetCollisionProfileName(TEXT("BlockAll"));
     Block->SetActorScale3D(Scale);
+
+    // Expand the footprint by the chaser radius. Ignore the floor and overhead roof.
+    const FVector Half = Scale * 50;
+    if (HasAuthority() && Position.Z + Half.Z > 0 && Position.Z - Half.Z < 190)
+    {
+        const FVector Pad(Half.X + 36, Half.Y + 36, 1);
+        const FVector Center(Position.X, Position.Y, 0);
+        Obstacles.Emplace(Center - Pad, Center + Pad);
+    }
 }
 
 void APlaygroundGameState::PostInitializeComponents()
@@ -116,6 +137,7 @@ void APlaygroundGameState::PostInitializeComponents()
     AddBlock(FVector(-300, -550, 87.5), FVector(2.5, 2, 1.75));
     AddBlock(FVector(-500, -1050, 60), FVector(2, 2, 1.2));
     AddBlock(FVector(-500, -1050, 270), FVector(2.6, 2.6, 0.4));
+    if (HasAuthority()) BuildChaseRoutes();
 
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

@@ -55,6 +55,14 @@ The script invokes Unreal Automation Tool to build, cook, stage, package and arc
 
 Controls: **WASD** move, **mouse** look, **Shift** run, **Space** jump / mantle. Use Alt+F4 to close the prototype.
 
+Three red enemies chase the nearest player they can see and reach. Tall walls block eye-level sight. Climbing onto a block can put you out of reach, especially away from its edges. Each enemy immediately switches to a visible, reachable player when one is available. All three can still choose the same player.
+
+Break sight behind the long barrier and double back. Zombies check where they last saw you, follow your observed direction if there is room, then search nearby corners. With no trail they wander, pausing between destinations. For repeatable playtests, launch the host with `-ZombieSeed=61`.
+
+Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). Contact is harmless in this build. The host controls targeting and movement. Guests receive replicated positions, including when they join mid-chase.
+
+See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) to run the two-process check.
+
 ## Solo and Steam menu
 
 Extract the same **Win64 Development** ZIP on both PCs. Open **TheDayIsHere.exe** for the main menu. Play-Steam.cmd is an optional shortcut to the same EXE. The build label at the bottom must match.

@@ -44,7 +44,7 @@ namespace
 
 float UPlaygroundMovement::GetMaxSpeed() const
 {
-    if (bWantsSprint && (IsMovingOnGround() || IsFalling()) && !IsCrouching()) return 700.f;
+    if (bWantsSprint && (IsMovingOnGround() || IsFalling()) && !IsCrouching()) return SprintSpeed;
     return Super::GetMaxSpeed();
 }
 

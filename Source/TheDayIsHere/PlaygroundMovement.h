@@ -10,6 +10,7 @@ class THEDAYISHERE_API UPlaygroundMovement : public UCharacterMovementComponent
     GENERATED_BODY()
 
 public:
+    static constexpr float SprintSpeed = 700.f;
     bool bWantsSprint = false;
     virtual bool ClientUpdatePositionAfterServerUpdate() override;
     virtual float GetMaxSpeed() const override;
