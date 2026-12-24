@@ -6,9 +6,9 @@ Status: implementation in progress; no packaged build accepted yet.
 |---|---|
 | Ned: local engine version | 5.9.0, F:\UE_5.9 |
 | Ned: Visual Studio / MSVC / SDK | 17.14 / 14.44 / 10.0.22621.0 detected |
-| Authenticated fresh checkout / Git LFS pull | Pending: remote DNS unavailable in Codex session |
+| Authenticated fresh checkout / Git LFS pull | PASS: fresh remote clone at d38285a289643b9a9a6967a53f2b2ab070d4f741 and successful package. |
 | Editor compilation | PASS: Ned ran the documented PowerShell editor build. UBT compiled all 11 actions and linked the editor module; Result: Succeeded. MSVC 14.44.35230, SDK 10.0.22621.0. |
-| Reproducible Windows package | PASS in current working checkout: Windows-20261223-222434; UAT ExitCode=0. Clean authenticated checkout test pending. |
+| Reproducible Windows package | PASS: original Windows-20261223-222434 and fresh checkout Windows-20261223-223834. |
 | Packaged launch and movement test on Ned's PC | PASS: Ned confirmed standalone movement, running, jumping, mouse look and collision. Archive Windows-20261223-222434. |
 | Same packaged build launch and movement test on second PC | Pending |
 
@@ -27,3 +27,5 @@ Local attempt log: Saved/EditorBuild.log (ignored generated file). Unreal's Buil
 2026-12-23: Ned confirmed all gameplay checks in the same standalone Windows archive. Second tester and clean authenticated checkout are pending.
 
 2026-12-23: Distribution ZIP prepared locally: Artifacts/TheDayIsHere-Ticket01-Windows-20261223-222434.zip. Verified archive contains all packaged runtime files; local playtest Saved logs/settings and PDB symbols excluded. SHA-256: 3D7A89BAB6538C6FA5C07009A9F4F01CE99EADC7A9BEEF2DDEF90408DF4F82C4. GitHub DNS access failed in the agent session; actual push, remote clean checkout, and second-machine playtest still require confirmation.
+
+2026-12-23: verified local main/origin tracking at d38285a, a clean remote checkout at Artifacts/CleanCheckout-20261223-223832, and a successful UAT package (ExitCode=0) in its Windows-20261223-223834 archive. Second-PC playtest awaits explicit confirmation.

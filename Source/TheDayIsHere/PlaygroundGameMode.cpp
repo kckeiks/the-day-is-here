@@ -66,6 +66,11 @@ void APlaygroundGameMode::CreateArena()
     AddBlock(FVector(800, 750, 150), FVector(2.5, 2.5, 3));
     AddBlock(FVector(-600, 650, 125), FVector(3, 2, 2.5));
 
+    // Dedicated mantle tests: 175 cm reachable; 120 cm under a low roof is blocked.
+    AddBlock(FVector(-300, -550, 87.5), FVector(2.5, 2, 1.75));
+    AddBlock(FVector(-500, -1050, 60), FVector(2, 2, 1.2));
+    AddBlock(FVector(-500, -1050, 270), FVector(2.6, 2.6, 0.4));
+
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     ArenaStart = GetWorld()->SpawnActor<APlayerStart>(FVector(-1000, 0, 110), FRotator::ZeroRotator, Params);

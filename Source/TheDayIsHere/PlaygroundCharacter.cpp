@@ -3,16 +3,23 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 
 namespace
 {
     constexpr float WalkSpeed = 450.f;
     constexpr float RunSpeed = 700.f;
+    constexpr float MinMantleHeight = 55.f;
+    constexpr float LandingClearance = 4.f;
+    constexpr float LiftDuration = 0.35f;
+    constexpr float CrossDuration = 0.24f;
 }
 
 APlaygroundCharacter::APlaygroundCharacter()
 {
+    PrimaryActorTick.bCanEverTick = true;
     GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
     bUseControllerRotationYaw = true;
     bUseControllerRotationPitch = false;
@@ -29,6 +36,21 @@ APlaygroundCharacter::APlaygroundCharacter()
     GetCharacterMovement()->AirControl = 0.25f;
 }
 
+void APlaygroundCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(APlaygroundCharacter, bIsMantling);
+}
+
+void APlaygroundCharacter::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (HasAuthority() && bIsMantling)
+    {
+        UpdateMantle(DeltaSeconds);
+    }
+}
+
 void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -36,7 +58,7 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAxis("MoveRight", this, &APlaygroundCharacter::MoveRight);
     PlayerInputComponent->BindAxis("Turn", this, &APawn::AddControllerYawInput);
     PlayerInputComponent->BindAxis("LookUp", this, &APawn::AddControllerPitchInput);
-    PlayerInputComponent->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
+    PlayerInputComponent->BindAction("Jump", IE_Pressed, this, &APlaygroundCharacter::JumpOrMantle);
     PlayerInputComponent->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
     PlayerInputComponent->BindAction("Sprint", IE_Pressed, this, &APlaygroundCharacter::StartSprint);
     PlayerInputComponent->BindAction("Sprint", IE_Released, this, &APlaygroundCharacter::StopSprint);
@@ -44,12 +66,12 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 
 void APlaygroundCharacter::MoveForward(float Value)
 {
-    AddMovementInput(GetActorForwardVector(), Value);
+    if (!bIsMantling) AddMovementInput(GetActorForwardVector(), Value);
 }
 
 void APlaygroundCharacter::MoveRight(float Value)
 {
-    AddMovementInput(GetActorRightVector(), Value);
+    if (!bIsMantling) AddMovementInput(GetActorRightVector(), Value);
 }
 
 void APlaygroundCharacter::StartSprint()
@@ -60,4 +82,170 @@ void APlaygroundCharacter::StartSprint()
 void APlaygroundCharacter::StopSprint()
 {
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+}
+
+void APlaygroundCharacter::JumpOrMantle()
+{
+    if (bIsMantling) return;
+
+    if (HasAuthority())
+    {
+        if (!TryStartMantle()) Jump();
+    }
+    else
+    {
+        // Local trace selects the input intent only. The server revalidates from
+        // its own character position and never trusts a client-supplied target.
+        FVector Lift, End;
+        if (FindMantleTarget(Lift, End)) ServerTryMantle();
+        else Jump();
+    }
+}
+
+void APlaygroundCharacter::ServerTryMantle_Implementation()
+{
+    TryStartMantle();
+}
+
+bool APlaygroundCharacter::FindMantleTarget(FVector& OutLift, FVector& OutEnd) const
+{
+    const UWorld* World = GetWorld();
+    const UCapsuleComponent* Capsule = GetCapsuleComponent();
+    const UCharacterMovementComponent* Movement = GetCharacterMovement();
+    if (!World || !Capsule || !Movement || bIsMantling || !Movement->IsMovingOnGround()) return false;
+
+    const float Radius = Capsule->GetScaledCapsuleRadius();
+    const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+    const FVector Center = GetActorLocation();
+    const FVector Feet = Center - FVector(0, 0, HalfHeight);
+    const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
+    const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+    if (Forward.IsNearlyZero()) return false;
+
+    const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(PlaygroundMantle), false, this);
+    const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+
+    // First find a solid, near-vertical face at the player's lower body.
+    FHitResult Face;
+    const FVector FaceStart = Feet + FVector(0, 0, MinMantleHeight);
+    if (!World->LineTraceSingleByChannel(Face, FaceStart,
+        FaceStart + Forward * (Radius + MantleReach), Channel, Query, Responses)
+        || Face.bStartPenetrating || !Face.GetComponent() || Cast<APawn>(Face.GetActor())
+        || FMath::Abs(Face.ImpactNormal.Z) > 0.35f
+        || FVector::DotProduct(Face.ImpactNormal, Forward) > -0.45f)
+    {
+        return false;
+    }
+
+    // Probe down just inside the face, far enough to land a full capsule.
+    FVector Probe = Face.ImpactPoint + Forward * (Radius + 10.f);
+    Probe.Z = Feet.Z + MaxMantleHeight + 5.f;
+    FVector ProbeEnd = Probe;
+    ProbeEnd.Z = Feet.Z + MinMantleHeight - 5.f;
+
+    FHitResult Top;
+    if (!World->LineTraceSingleByChannel(Top, Probe, ProbeEnd, Channel, Query, Responses)
+        || Top.bStartPenetrating || Top.GetComponent() != Face.GetComponent()
+        || !Movement->IsWalkable(Top))
+    {
+        return false;
+    }
+    const float Height = Top.ImpactPoint.Z - Feet.Z;
+    if (Height < MinMantleHeight || Height > MaxMantleHeight) return false;
+
+    // A ledge must support the landing footprint, not just the center point.
+    const float SupportRadius = Radius * 0.85f;
+    const FVector SupportOffsets[] = {
+        Forward * SupportRadius, -Forward * SupportRadius,
+        Right * SupportRadius, -Right * SupportRadius
+    };
+    for (const FVector& Offset : SupportOffsets)
+    {
+        FHitResult Support;
+        const FVector Point = Top.ImpactPoint + Offset;
+        if (!World->LineTraceSingleByChannel(Support, Point + FVector(0, 0, 8),
+            Point - FVector(0, 0, 12), Channel, Query, Responses)
+            || Support.GetComponent() != Top.GetComponent() || !Movement->IsWalkable(Support))
+        {
+            return false;
+        }
+    }
+
+    OutEnd = Top.ImpactPoint + FVector(0, 0, HalfHeight + LandingClearance);
+    OutLift = FVector(Center.X, Center.Y, OutEnd.Z);
+
+    // Preflight both segments slightly inset to avoid contact-only hits on the
+    // floor or face. Actual movement below sweeps the full character capsule.
+    const FCollisionShape Clearance = FCollisionShape::MakeCapsule(Radius - 2.f, HalfHeight - 2.f);
+    FHitResult ClearanceHit;
+    if (World->OverlapBlockingTestByChannel(OutEnd, FQuat::Identity, Channel, Clearance, Query, Responses)
+        || World->SweepSingleByChannel(ClearanceHit, Center, OutLift, FQuat::Identity, Channel, Clearance, Query, Responses)
+        || World->SweepSingleByChannel(ClearanceHit, OutLift, OutEnd, FQuat::Identity, Channel, Clearance, Query, Responses))
+    {
+        return false;
+    }
+    return true;
+}
+
+bool APlaygroundCharacter::TryStartMantle()
+{
+    if (!HasAuthority()) return false;
+    FVector Lift, End;
+    if (!FindMantleTarget(Lift, End)) return false;
+
+    MantleStart = GetActorLocation();
+    MantleLift = Lift;
+    MantleEnd = End;
+    MantleElapsed = 0.f;
+    bIsMantling = true;
+    StopJumping();
+    ConsumeMovementInputVector();
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->DisableMovement();
+    ForceNetUpdate();
+    return true;
+}
+
+bool APlaygroundCharacter::MoveAlongMantle(const FVector& Target)
+{
+    FHitResult Hit;
+    if (Target.Equals(GetActorLocation(), 0.1f)) return true;
+    SetActorLocation(Target, true, &Hit, ETeleportType::None);
+    return !Hit.bBlockingHit && GetActorLocation().Equals(Target, 1.f);
+}
+
+void APlaygroundCharacter::UpdateMantle(float DeltaSeconds)
+{
+    const float Previous = MantleElapsed;
+    MantleElapsed += DeltaSeconds;
+
+    // Even if a long frame crosses the segment boundary, reach the lift point
+    // before moving forward; never sweep diagonally through the obstacle.
+    if (Previous < LiftDuration)
+    {
+        const float Alpha = FMath::Clamp(MantleElapsed / LiftDuration, 0.f, 1.f);
+        if (!MoveAlongMantle(FMath::Lerp(MantleStart, MantleLift, FMath::SmoothStep(0.f, 1.f, Alpha))))
+        {
+            FinishMantle();
+            return;
+        }
+    }
+    if (MantleElapsed >= LiftDuration)
+    {
+        const float Alpha = FMath::Clamp((MantleElapsed - LiftDuration) / CrossDuration, 0.f, 1.f);
+        if (!MoveAlongMantle(FMath::Lerp(MantleLift, MantleEnd, FMath::SmoothStep(0.f, 1.f, Alpha))) || Alpha >= 1.f)
+        {
+            FinishMantle();
+        }
+    }
+}
+
+void APlaygroundCharacter::FinishMantle()
+{
+    bIsMantling = false;
+    GetCharacterMovement()->StopMovementImmediately();
+    // Falling rechecks the floor naturally after either success or interruption.
+    GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    ForceNetUpdate();
 }

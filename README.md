@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File .\Scripts\Build-Windows.ps1 -EngineRoot
 
 The script invokes Unreal Automation Tool to build, cook, stage, package and archive a Win64 Development build. It prints the archive and executable paths under `Artifacts\Windows-<timestamp>`. Share the entire packaged Windows directory, not just the EXE. The other tester may need to run the included prerequisite installer; Unreal Editor is not required.
 
-Controls: **WASD** move, **mouse** look, **Shift** run, **Space** jump. Use Alt+F4 to close the prototype.
+Controls: **WASD** move, **mouse** look, **Shift** run, **Space** jump / mantle. Use Alt+F4 to close the prototype.
 
 ## Ticket 01 acceptance
 
@@ -62,3 +62,7 @@ powershell -ExecutionPolicy Bypass -File .\Scripts\Verify-CleanCheckout.ps1 -Eng
 ```
 
 The script clones the authenticated remote into a new ignored Artifacts directory, checks out the exact current source commit, pulls and validates Git LFS objects, checks that the worktree is clean, and runs the normal Windows packaging script. Use -Destination with a new directory on another SSD if needed. Share only the packaged archive, not the source checkout or Git credentials.
+
+## Mantle prototype
+
+Face a reachable ledge and press Space. The character tries a collision-checked mantle up to 210 cm; otherwise it jumps normally. The arena includes a 175 cm climbable block and a low-roof rejection case. See [Ticket 17](.scratch/first-playable/issues/17-mantle-reachable-obstacles.md) for testing. Multiplayer validation will follow Ticket 02.
