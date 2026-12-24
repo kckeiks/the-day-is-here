@@ -31,11 +31,24 @@ void APlaygroundHUD::DrawHUD()
     }
     const float X = Canvas->ClipX * 0.5f;
     const float Y = Canvas->ClipY * 0.5f;
-    DrawLine(X - 6.f, Y, X + 6.f, Y, FLinearColor::White, 1.f);
-    DrawLine(X, Y - 6.f, X, Y + 6.f, FLinearColor::White, 1.f);
-    DrawText(TEXT("THE DAY IS HERE"), FLinearColor::White, 24.f, 24.f);
-    DrawText(TEXT("WASD  Move   |   Mouse  Look   |   Shift  Run   |   Space  Jump / Mantle"),
-        FLinearColor::White, 24.f, 48.f);
+    APlayerController* Local = GetOwningPlayerController();
+    const auto* Self = Local ? Cast<APlaygroundCharacter>(Local->GetPawn()) : nullptr;
+    if (Self && Self->IsDead())
+    {
+        DrawRect(FLinearColor(.08f, .005f, .01f, .84f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+        DrawText(TEXT("YOU DIED"), FLinearColor::White, X - 80, Y - 62, nullptr, 3);
+        DrawText(TEXT("Press R to respawn"), FLinearColor::White, X - 80, Y, nullptr, 1.5f);
+    }
+    else
+    {
+        DrawLine(X - 6.f, Y, X + 6.f, Y, FLinearColor::White, 1.f);
+        DrawLine(X, Y - 6.f, X, Y + 6.f, FLinearColor::White, 1.f);
+        DrawText(TEXT("THE DAY IS HERE"), FLinearColor::White, 24.f, 24.f);
+        DrawText(TEXT("WASD  Move   |   Mouse  Look   |   Shift  Run   |   Space  Jump / Mantle"),
+            FLinearColor::White, 24.f, 48.f);
+    }
+    if (Local && Local->HasAuthority())
+        DrawText(TEXT("F8  Reset encounter"), FLinearColor::White, 24, 96);
 
     if (Game && Game->IsSteamPlay())
     {
@@ -43,18 +56,24 @@ void APlaygroundHUD::DrawHUD()
         DrawText(TEXT("Esc  Menu    |    ") + Game->GetSteamStatus(), FLinearColor::White, 24, Canvas->ClipY - 37);
     }
     const AGameStateBase* State = GetWorld()->GetGameState();
-    APlayerController* Local = GetOwningPlayerController();
     if (!State || !Local || !Local->PlayerState || GetNetMode() == NM_Standalone) return;
 
     const TCHAR* SessionRole = GetNetMode() == NM_ListenServer ? TEXT("Host") : TEXT("Guest");
-    const auto* Self = Cast<APlaygroundCharacter>(Local->GetPawn());
     DrawText(FString::Printf(TEXT("%s  |  Player %d  |  Connected: %d"), SessionRole,
         Local->PlayerState->GetPlayerId(), State->PlayerArray.Num()), Self ? Self->GetPlayerColor() : FLinearColor::White, 24, 72);
 
+    float Row = 120;
     for (const APlayerState* Other : State->PlayerArray)
     {
         const auto* Pawn = Other ? Cast<APlaygroundCharacter>(Other->GetPawn()) : nullptr;
-        if (!Pawn || Pawn == Local->GetPawn() || !Local->LineOfSightTo(Pawn)) continue;
+        if (!Pawn || Pawn == Self) continue;
+        if (Pawn->IsDead())
+        {
+            DrawText(FString::Printf(TEXT("Player %d died"), Other->GetPlayerId()), Pawn->GetPlayerColor(), 24, Row);
+            Row += 22;
+            continue;
+        }
+        if (!Local->LineOfSightTo(Pawn)) continue;
         FVector2D Screen;
         if (Local->ProjectWorldLocationToScreen(Pawn->GetActorLocation() + FVector(0, 0, 110), Screen, true))
         {

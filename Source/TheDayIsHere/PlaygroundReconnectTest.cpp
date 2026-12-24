@@ -1,6 +1,7 @@
 #if UE_BUILD_DEVELOPMENT
 #include "PlaygroundGameMode.h"
 #include "PlaygroundCharacter.h"
+#include "PlaygroundEnemy.h"
 #include "Containers/Ticker.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -15,6 +16,8 @@ static FAutoConsoleCommandWithWorld ReconnectCheck(TEXT("Playground.TestReconnec
         || !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"))) return;
     auto* Host = World->GetFirstPlayerController();
     if (!Host || !Host->GetPawn()) return;
+    // Keep the host alive to block the saved position on the third connection.
+    for (TActorIterator<APlaygroundEnemy> It(World); It; ++It) It->SetActorTickEnabled(false);
     Host->GetPawn()->TeleportTo(FVector(-820, 200, 100), FRotator::ZeroRotator);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Host,
         [World, Host, Owner = Host->GetPawn(), Step = 0](float) mutable
@@ -36,7 +39,10 @@ static FAutoConsoleCommandWithWorld ReconnectCheck(TEXT("Playground.TestReconnec
             Passed &= Guest->GetPawn()->TeleportTo(Spot, FRotator(0, View.Yaw, 0));
             Guest->SetControlRotation(View);
             Guest->ClientSetRotation(View, true);
+            CastChecked<APlaygroundCharacter>(Guest->GetPawn())->Die();
         }
+        if (Step == 2 || Step == 4)
+            Passed &= CastChecked<APlaygroundCharacter>(Guest->GetPawn())->IsDead();
         if (Step == 2)
             Passed &= Guest->GetPawn()->GetActorLocation().Equals(Spot, 3)
                 && Guest->GetControlRotation().Equals(View, .5);

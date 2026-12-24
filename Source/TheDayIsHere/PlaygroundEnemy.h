@@ -12,10 +12,12 @@ public:
     APlaygroundEnemy();
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    void ResetEncounter();
     void SetChaseSlot(int32 Index);
 
 private:
     friend class APlaygroundGameState;
+    bool bLethalContact = true;
     enum class EActivity { Chase, Investigate, Predict, Search, Roam };
     EActivity Activity = EActivity::Roam;
     FRandomStream Random;
@@ -39,6 +41,7 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 
+    FTransform InitialTransform;
     FVector ApproachOffset = FVector::ZeroVector;
     float Stride = 0;
     FVector LastPosition = FVector::ZeroVector;

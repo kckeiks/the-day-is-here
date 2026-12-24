@@ -111,8 +111,10 @@ void APlaygroundGameState::BeginPlay()
 {
     Super::BeginPlay();
 #if UE_BUILD_DEVELOPMENT
-    if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"))
-        || !FParse::Param(FCommandLine::Get(), TEXT("TestChase"))) return;
+    if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"))) return;
+    if (FParse::Param(FCommandLine::Get(), TEXT("TestEncounter")))
+        return RunEncounterTest();
+    if (!FParse::Param(FCommandLine::Get(), TEXT("TestChase"))) return;
 
     FTimerHandle Sample;
     if (GetNetMode() == NM_Standalone) return TestHiddenRoute(GetWorld());
@@ -131,7 +133,11 @@ void APlaygroundGameState::BeginPlay()
         {
             ++Count;
             if (HasAuthority() && Phase == EPhase::Setup)
+            {
+                // Measure sustained approach slots without ending pursuit on first touch.
+                It->bLethalContact = false;
                 It->SetActorLocation(FVector((Count-2)*100, -100, 0));
+            }
             const FVector P = It->GetActorLocation();
 
             AtStart &= FVector::Dist2D(P, Start) < 80;

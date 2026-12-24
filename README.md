@@ -59,9 +59,11 @@ Three red enemies chase the nearest player they can see and reach. Tall walls bl
 
 Break sight behind the long barrier and double back. Zombies check where they last saw you, follow your observed direction if there is room, then search nearby corners. With no trail they wander, pausing between destinations. For repeatable playtests, launch the host with `-ZombieSeed=61`.
 
-Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). Contact is harmless in this build. The host controls targeting and movement. Guests receive replicated positions, including when they join mid-chase.
+Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). The host checks contact and shares deaths with everyone, including late joiners. Dead players cannot move and enemies ignore them.
 
-See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) to run the two-process check.
+Press **R** after death to respawn, even if everyone died. The server picks a clear start away from enemies. The host or solo player can press **F8** to return everyone and all three enemies to their starting positions. This also clears disconnected guests' saved positions for this encounter.
+
+See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) and [death and respawn checks](.scratch/first-playable/TEST-RECORD-07-08.md) for the two-process tests.
 
 ## Solo and Steam menu
 

@@ -31,6 +31,8 @@ public:
     virtual APlayerController* Login(UPlayer* Player, ENetRole InRemoteRole, const FString& Portal,
         const FString& Options, const FUniqueNetIdRepl& Id, FString& Error) override;
     virtual void RestartPlayer(AController* Player) override;
+    void Respawn(class APlaygroundCharacter& Player);
+    void ResetEncounter();
     void RememberGuest(APlayerController* Guest);
 
 private:
@@ -38,6 +40,7 @@ private:
     {
         FVector Location;
         FRotator View;
+        bool bDead;
     };
     TMap<FString, FGuestState> DepartedGuests;
     FString GuestKey(const APlayerController* Player) const;
@@ -62,6 +65,9 @@ public:
     const TArray<FVector>& GetRouteCorners() const { return Corners; }
 
 private:
+#if UE_BUILD_DEVELOPMENT
+    void RunEncounterTest();
+#endif
     // Ground-plane visibility graph built from the same boxes as the arena.
     TArray<FBox> Obstacles;
     TArray<FVector> Corners;

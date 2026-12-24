@@ -1,4 +1,4 @@
-THE DAY IS HERE    /    PLAYTEST 06.1
+THE DAY IS HERE    /    PLAYTEST 08
 
 1. Both players extract the whole ZIP. Open Steam and sign into separate
    accounts that are friends. Run TheDayIsHere.exe on both PCs.
@@ -12,7 +12,10 @@ THE DAY IS HERE    /    PLAYTEST 06.1
    Sprint with Shift to outrun them or hide behind a tall wall. Climb
    away from the edge of a block to make them switch to a reachable
    player. Break sight and double back. Watch them check your last
-   route, search nearby corners, then wander. Contact is harmless.
+   route, search nearby corners, then wander. Contact kills you.
+7. Let each player die. Check the other player sees the death and
+   enemies switch targets. Press R to respawn. Try again after both
+   players die. The host can press F8 to reset the whole encounter.
 
 Esc opens or closes the menu. Solo pauses. Online play keeps running.
 Play Solo works offline. Start Steam before launch for online features.

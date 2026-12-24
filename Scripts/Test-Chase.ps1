@@ -4,7 +4,7 @@ $exe = (Resolve-Path (Join-Path $Package 'TheDayIsHere\Binaries\Win64\TheDayIsHe
 $logs = Join-Path (Split-Path -Parent $PSScriptRoot) ('Saved\Chase-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $logs | Out-Null
 Write-Host "Logs in $logs"
-$common = '-NoSteam -DirectLAN -TestChase -ZombieSeed=61 -nullrhi -unattended -nosound -forcelogflush -ExecCmds="t.MaxFPS 60"'
+$common = '-NoSteam -DirectLAN -TestChase -ZombieSeed=61 -nullrhi -unattended -nosound -ExecCmds="t.MaxFPS 60"'
 function Test-HiddenRoute([string]$route) {
     $log = Join-Path $logs "$route.log"
     $solo = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList (

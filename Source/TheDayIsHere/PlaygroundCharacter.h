@@ -13,6 +13,13 @@ class THEDAYISHERE_API APlaygroundCharacter : public ACharacter
 
 public:
     APlaygroundCharacter(const FObjectInitializer& ObjectInitializer);
+    bool IsDead() const { return bDead; }
+    void Die();
+    void ReturnToStart(const AActor& Start);
+
+    UFUNCTION(Server, Reliable)
+    void ServerRespawn();
+
     FLinearColor GetPlayerColor() const;
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -22,6 +29,16 @@ protected:
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 private:
+    UPROPERTY(ReplicatedUsing=ApplyLifeState)
+    bool bDead = false;
+
+    UFUNCTION()
+    void ApplyLifeState();
+
+    UFUNCTION(Client, Reliable)
+    void ClientReturnToStart(FVector Location, FRotator View);
+
+    void ResetEncounter();
     UPROPERTY(ReplicatedUsing=ApplyPlayerColor)
     uint8 ColorIndex = 0;
 

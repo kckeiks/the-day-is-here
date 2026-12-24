@@ -4,13 +4,13 @@
 
 **Blocked by:** 07: Enemy contact causes shared death.
 
-**Status:** ready-for-agent
+**Status:** Implemented in 08-v1. [Packaged loopback checks passed](../TEST-RECORD-07-08.md). Two-PC visual playtest pending.
 
-- [ ] The death screen offers a manual respawn action that is validated by the server.
-- [ ] Respawning restores alive state, movement, and the first-person view at a valid designated spawn.
-- [ ] Both clients see the same respawned character, with no duplicate survivor or stale dead body used as a live target.
-- [ ] Enemies can target a respawned player again.
-- [ ] If all players die, each retains a working respawn action and the session remains recoverable.
-- [ ] A host-only encounter reset returns participants and the three enemies to their initial encounter state, consistently on both clients.
-- [ ] Verify host and guest respawn, repeated death/respawn cycles, and obstruction fallback in packaged two-player play.
+- [x] The death screen offers a manual respawn action that is validated by the server.
+- [x] Respawning restores alive state, movement, and the first-person view at a valid designated spawn.
+- [x] Both clients see the same respawned character, with no duplicate survivor or stale dead body used as a live target.
+- [x] Enemies can target a respawned player again.
+- [x] If all players die, each retains a working respawn action and the session remains recoverable.
+- [x] A host-only encounter reset returns participants and the three enemies to their initial encounter state, consistently on both clients.
+- [x] Verify host and guest respawn, repeated death/respawn cycles, and obstruction fallback in packaged two-player play.
 

@@ -48,9 +48,11 @@ APlaygroundGameState::APlaygroundGameState()
 void APlaygroundGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
-    for (int32 Index = 0; Index < 2; ++Index)
+    // The last three starts are reserves if enemies cover the original pair.
+    const FVector Locations[] = {{-1000,0,110}, {-400,0,110}, {-1300,-1300,110}, {1300,0,110}, {-1300,1300,110}};
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Locations); ++Index)
     {
-        const FVector Location(Index == 0 ? -1000 : -400, 0, 110);
+        const FVector Location = Locations[Index];
         const FRotator Rotation(0, Index == 0 ? 0 : 180, 0);
         ArenaStarts.Add(GetWorld()->SpawnActor<APlayerStart>(Location, Rotation));
     }
@@ -112,7 +114,9 @@ void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
 {
     const FString Key = GuestKey(Guest);
     if (Key.IsEmpty() || !IsValid(Guest->GetPawn())) return;
-    const FGuestState State{Guest->GetPawn()->GetActorLocation(), Guest->GetControlRotation()};
+    const auto* Pawn = Cast<APlaygroundCharacter>(Guest->GetPawn());
+    if (!Pawn) return;
+    const FGuestState State{Pawn->GetActorLocation(), Guest->GetControlRotation(), Pawn->IsDead()};
     DepartedGuests.Add(Key, State);
     UE_LOG(LogTemp, Display, TEXT("Guest left at %s view %s"), *State.Location.ToString(), *State.View.ToString());
 }
@@ -147,6 +151,7 @@ void APlaygroundGameMode::RestartPlayer(AController* Player)
     PC->ClientSetRotation(Saved->View, true);
     UE_LOG(LogTemp, Display, TEXT("Guest return %s at %s view %s"), bClear ? TEXT("clear") : TEXT("fallback"),
         *PC->GetPawn()->GetActorLocation().ToString(), *Saved->View.ToString());
+    if (Saved->bDead) CastChecked<APlaygroundCharacter>(PC->GetPawn())->Die();
     DepartedGuests.Remove(Key);
 }
 
@@ -155,8 +160,9 @@ AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Playe
     // Prefer the start farthest from the existing player, even if they moved.
     APlayerStart* Best = nullptr;
     double BestDistance = -1;
-    for (APlayerStart* Start : ArenaStarts)
+    for (int32 Index = 0; Index < 2; ++Index)
     {
+        APlayerStart* Start = ArenaStarts[Index];
         if (!IsValid(Start) || !CanSpawnAt(Start->GetActorLocation())) continue;
         double Distance = TNumericLimits<double>::Max();
         for (TActorIterator<APawn> It(GetWorld()); It; ++It)
@@ -170,6 +176,46 @@ AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Playe
         }
     }
     return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
+}
+
+void APlaygroundGameMode::Respawn(APlaygroundCharacter& Player)
+{
+    if (!Player.IsDead()) return;
+    APlayerStart* Best = nullptr;
+    double Clearance = 300;
+    for (APlayerStart* Start : ArenaStarts)
+    {
+        if (!IsValid(Start) || !CanSpawnAt(Start->GetActorLocation())) continue;
+        double Distance = TNumericLimits<double>::Max();
+        for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+            Distance = FMath::Min(Distance, FVector::Dist2D(Start->GetActorLocation(), It->GetActorLocation()));
+        if (Distance > Clearance)
+        {
+            Best = Start;
+            Clearance = Distance;
+        }
+    }
+    if (Best) Player.ReturnToStart(*Best);
+}
+
+void APlaygroundGameMode::ResetEncounter()
+{
+    TArray<APlaygroundCharacter*> Players;
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* Pawn = Cast<APlaygroundCharacter>(It->Get()->GetPawn());
+        if (!Pawn) continue;
+        if (It->Get()->IsLocalController()) Players.Insert(Pawn, 0);
+        else Players.Add(Pawn);
+    }
+    if (Players.Num() > ArenaStarts.Num()) return;
+    // Vacate both capsules first so even swapped starts are safe.
+    for (auto* Player : Players) Player->SetActorEnableCollision(false);
+    for (int32 I = 0; I < Players.Num(); ++I)
+        Players[I]->ReturnToStart(*ArenaStarts[I]);
+    for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+        It->ResetEncounter();
+    DepartedGuests.Reset();
 }
 
 void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scale)

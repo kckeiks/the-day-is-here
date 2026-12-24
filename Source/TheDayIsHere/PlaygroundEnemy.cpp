@@ -57,11 +57,23 @@ void APlaygroundEnemy::BeginPlay()
 
 void APlaygroundEnemy::SetChaseSlot(int32 Index)
 {
+    InitialTransform = GetActorTransform();
     int32 Seed = FMath::Rand();
     FParse::Value(FCommandLine::Get(), TEXT("ZombieSeed="), Seed);
     Random.Initialize(Seed ^ (Index * 7919));
     // Spread around a stationary target instead of stacking three bodies.
     ApproachOffset = FVector(73, 0, 0).RotateAngleAxis(Index * 120.f, FVector::UpVector);
+}
+
+void APlaygroundEnemy::ResetEncounter()
+{
+    SetActorTransform(InitialTransform);
+    LastPosition = GetActorLocation();
+    Random.Reset();
+    PreviousStop.Reset();
+    Checked.Reset();
+    StartRoaming();
+    ForceNetUpdate();
 }
 
 void APlaygroundEnemy::Chase(float DeltaSeconds)
@@ -78,7 +90,17 @@ void APlaygroundEnemy::Chase(float DeltaSeconds)
     for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         auto* Player = It->IsValid() ? Cast<APlaygroundCharacter>(It->Get()->GetPawn()) : nullptr;
-        if (!IsValid(Player)) continue;
+        if (!IsValid(Player) || Player->IsDead()) continue;
+        // Enemy models have no physics. Use their 36 cm routing radius and 179 cm height.
+        const auto* Capsule = Player->GetCapsuleComponent();
+        const FVector Center = Player->GetActorLocation();
+        const double Half = Capsule->GetScaledCapsuleHalfHeight();
+        if (bLethalContact && Center.Z - Half <= Here.Z + 179 && Center.Z + Half >= Here.Z
+            && FVector::Dist2D(Here, Center) <= 36 + Capsule->GetScaledCapsuleRadius())
+        {
+            Player->Die();
+            continue;
+        }
         if (Player == WitnessedPawn.Get()) TrailValid = true;
         const double Distance = FVector::DistSquared(Here + FVector(0,0,96), Player->GetActorLocation());
         // Trace from the visor to first-person eye height. Low steps don't hide a player.
