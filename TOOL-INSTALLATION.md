@@ -290,7 +290,7 @@ commands; it does not install or change anything.
 - **.NET/C#:** `dotnet --list-sdks` lists installed SDKs. An empty SDK list means
   the command is installed but no system SDK is available. Report what you see;
   use Unreal's supplied build tooling first rather than installing unrelated SDK
-  versions. If a build specifically requests .NET 8, use the
+  versions. UE 5.9 provides bundled .NET 10 build tooling; no separate SDK installation is initially required. If another build specifically requests .NET 8, use the
   [Microsoft .NET 8 download page](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
   and choose **SDK → Windows → x64** for an Intel/AMD PC. An SDK includes the
   compiler; installing only a runtime is insufficient for development.
@@ -340,17 +340,14 @@ installer instructions:
 
 ### Versions for the first playable
 
-- **Unreal Engine: 5.7.4**, the released hotfix, installed through Epic Games Launcher.
+- **Unreal Engine: 5.9.0**, the pinned release, installed through Epic Games Launcher.
 - **Visual Studio Community 2022: 17.14**, with the latest available 17.14 servicing update.
-- **MSVC v143: 14.44 toolset family**. Epic lists compiler version 14.44.35214
-  for UE 5.7; installed toolset folder and compiler version numbers may differ.
+- **MSVC v143: 14.44 toolset family**. UE 5.9 supports MSVC 14.38 or newer; installed toolset folder and compiler version numbers may differ.
 - **Windows SDK: 10.0.22621.0**, selected explicitly below.
 
 These are the proposed project baseline; the Windows build has not yet been
 validated. Use these versions together before changing the engine/toolchain.
-Epic recommends VS 2022 17.14 for UE 5.7 in its
-[Visual Studio compatibility guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.7).
-See also the [5.7.4 hotfix announcement](https://forums.unrealengine.com/t/5-7-4-hotfix-released/2705041).
+Epic recommends VS 2026 for UE 5.9 but documents VS 2022 17.14 as the minimum, MSVC 14.38 as the minimum, and Windows SDK 10.0.22621.0 as the minimum. See the [UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes).
 
 You will install Visual Studio first, then Unreal Engine. Keep these version
 numbers handy when choosing downloads. More disk space may be needed as the
@@ -405,7 +402,7 @@ the Unreal installation.
 Microsoft documents the [command-line installer options](https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=vs-2022)
 and [workload/component IDs](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-community?view=vs-2022).
 
-## Step 4: install Unreal Engine 5.7.4
+## Step 4: install Unreal Engine 5.9.0
 
 1. Download **Epic Games Launcher** from the
    [official Unreal Engine download page](https://www.unrealengine.com/download).
@@ -414,18 +411,18 @@ and [workload/component IDs](https://learn.microsoft.com/en-us/visualstudio/inst
    another engine version. Depending on the launcher UI, this may be **Unreal
    Engine → Library → Engine Versions → +**, or the engine tools area under
    **Develop → Tools**.
-4. Select **5.7.4** from the version dropdown before starting the download.
+4. Select **5.9.0** from the version dropdown before starting the download.
    If that version is unavailable, report the available choices before installing
    a replacement version.
 5. Open the engine's installation **Options**. Keep **Core Components**,
    **Templates and Feature Packs**, and **Starter Content**. Retain Windows target
    support where offered. Other target platforms and editor debugging symbols
    are not needed for the first setup.
-6. Choose an SSD folder, for example `C:\Program Files\Epic Games\UE_5.7`,
+6. Choose an SSD folder, for example `C:\Program Files\Epic Games\UE_5.9`,
    and install. The folder name may omit the patch number; verify the actual
    version in the launcher/editor.
 7. Launch the editor once and allow prerequisites and initial setup to finish.
-   Check **Help → About Unreal Editor** for **5.7.4**.
+   Check **Help → About Unreal Editor** for **5.9.0**.
 
 **Check your result:** the editor should open its project browser. If the About
 menu is not available there, create a temporary **Games → Blank** project in a

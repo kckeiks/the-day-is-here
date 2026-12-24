@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "The Day Is Here - first playable Windows survival playground",
+  "Modules": [
+    { "Name": "TheDayIsHere", "Type": "Runtime", "LoadingPhase": "Default" }
+  ]
+}

@@ -1,0 +1,32 @@
+# Unreal, IDE and build output
+/.vs/
+/.vscode/
+/.idea/
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Artifacts/
+/Engine/
+/UE_*/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+*.user
+*.pdb
+*.log
+# Nested project plugin output
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+/Plugins/**/Saved/
+# Local build paths, credentials, and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.local.ini
+/Config/DefaultEngine.local.ini

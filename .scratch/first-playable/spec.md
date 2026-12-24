@@ -1,6 +1,6 @@
 # First playable: co-op survival playground
 
-Status: Confirmed plan; implementation not started
+Status: Confirmed plan; Ticket 01 implementation in progress
 
 Confirmed by the user after the grilling interview on 2026-12-23.
 
@@ -73,9 +73,7 @@ The first playable establishes the shared world these systems will use.
 - Local Markdown issues under `.scratch/`, as selected by the user. This document
   is the confirmed spec; implementation tickets can be split out from it.
 
-Engine version, toolchain versions, and exact Steam plugin configuration remain
-implementation-time technical checks in iteration 0, rather than unconfirmed
-gameplay choices.
+The initial Windows baseline is Unreal Engine 5.9.0, Visual Studio 2022 17.14, MSVC 14.44, and Windows SDK 10.0.22621.0. Packaging validation and the exact Steam plugin configuration remain implementation-time technical checks.
 
 ## Iteration 0: reproducible project and Windows build
 
@@ -251,14 +249,11 @@ repeatably testable shared world.
 
 ## Setup checks remaining
 
-- Designate the available Windows PC that will produce builds, then verify its
-  Unreal installation, toolchain, and packaging workflow.
+- Ned's Windows PC is the initial build machine. Verify its packaging workflow and confirm adequate SSD workspace.
 - GitHub connector access is verified, including write permission. The destination
   is private, was empty before publishing this plan, and uses `main` as its default
-  branch. Configure an authenticated Git and Git LFS checkout on the Windows
-  development machine for project work.
-- Publishing through the connector does not initialize the local workspace as a
-  Git checkout. Local Git setup remains part of the project setup work.
+  branch. The initial local Git checkout exists; verify authenticated Git and Git LFS access from normal Windows PowerShell before the clean-checkout test.
+- Local Git and Git LFS filters are installed; clean-checkout asset retrieval remains an acceptance test.
 - Verify Steam development integration against the pinned engine version. Schedule
   paid app onboarding and private Steam distribution after the functional slice.
 

@@ -1,0 +1,64 @@
+# The Day Is Here
+
+Windows-first Unreal C++ co-op survival prototype. Ticket 01 starts with a standalone first-person test arena; network sessions and persistence are later tickets.
+
+## Pinned development environment
+
+Both developers: Unreal Engine **5.9.0**, Visual Studio 2022 **17.14**, MSVC **14.44**, Windows SDK **10.0.22621.0**, Git and Git LFS. Epic recommends newer tooling for UE 5.9, but these versions satisfy its documented minimums. This combination still requires an actual build and packaged launch. Use the engine's bundled .NET SDK.
+
+Designated initial build machine: Ned's Windows 11 PC. Engine currently detected at `F:\UE_5.9`. Keep the engine, project, caches and packages on SSD storage with the documented 200 GB working allowance. Confirm the actual drive type and available space before a full build.
+
+See [TOOL-INSTALLATION.md](TOOL-INSTALLATION.md) and [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes).
+
+## Checkout
+
+In your normal Windows PowerShell, authenticate to the private repository using Git Credential Manager or your approved GitHub setup. Never put credentials in the repository.
+
+```powershell
+git lfs install
+git clone https://github.com/kckeiks/the-day-is-here.git
+cd the-day-is-here
+git lfs pull
+```
+
+For an existing checkout use `git pull` and `git lfs pull` instead. The initial arena uses engine primitives, so no project binary assets are needed yet. Future Unreal binary assets are covered by `.gitattributes`.
+
+## Build and open in Unreal
+
+From the repository root, adjust the engine path for your machine:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Scripts\Build-Windows.ps1 -EngineRoot F:\UE_5.9 -Action Editor
+& 'F:\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' (Resolve-Path .\TheDayIsHere.uproject).Path
+```
+
+The startup level is Unreal's built-in minimal Entry map. Press Play to see the arena, which is constructed by the project's C++ game mode at runtime. The floor, boundaries, obstacles and player spawn are deterministic. There is no manually generated map asset or external download necessary for this ticket.
+
+## Package and run
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Scripts\Build-Windows.ps1 -EngineRoot F:\UE_5.9 -Action Package
+```
+
+The script invokes Unreal Automation Tool to build, cook, stage, package and archive a Win64 Development build. It prints the archive and executable paths under `Artifacts\Windows-<timestamp>`. Share the entire packaged Windows directory, not just the EXE. The other tester may need to run the included prerequisite installer; Unreal Editor is not required.
+
+Controls: **WASD** move, **mouse** look, **Shift** run, **Space** jump. Use Alt+F4 to close the prototype.
+
+## Ticket 01 acceptance
+
+1. From a clean authenticated checkout, retrieve assets and run the package command successfully.
+2. Launch the packaged EXE; confirm the character spawns above the floor.
+3. Look in all directions, walk and run, jump onto the low obstacle, and confirm the walls/obstacles block movement.
+4. Close and relaunch with no Editor running. Send the same entire package to both testers and record their results in [the test record](.scratch/first-playable/TEST-RECORD-01.md).
+5. Keep generated output, engine files, and credentials out of Git; track new Unreal binary assets using Git LFS.
+
+Ticket 01 is not complete until the clean checkout/package and both standalone launches have been verified.
+## Reproduce from the remote
+
+After committing and pushing the intended source, close Unreal Editor and run this from ordinary PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Scripts\Verify-CleanCheckout.ps1 -EngineRoot F:\UE_5.9
+```
+
+The script clones the authenticated remote into a new ignored Artifacts directory, checks out the exact current source commit, pulls and validates Git LFS objects, checks that the worktree is clean, and runs the normal Windows packaging script. Use -Destination with a new directory on another SSD if needed. Share only the packaged archive, not the source checkout or Git credentials.
