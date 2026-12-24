@@ -128,8 +128,9 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     else if (Key == "Invite") Game->ShowSteamFriends();
     else if (Key == "Leave")
     {
+        const bool bHost = Game->IsHosting();
         Game->LeaveSteam();
-        SetMenu(false);
+        if (bHost) SetMenu(false);
     }
     else if (Key == "Friends" || Key == "Refresh")
     {

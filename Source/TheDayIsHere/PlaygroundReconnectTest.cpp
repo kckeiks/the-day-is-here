@@ -1,0 +1,54 @@
+#if UE_BUILD_DEVELOPMENT
+#include "PlaygroundGameMode.h"
+#include "PlaygroundCharacter.h"
+#include "Containers/Ticker.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+
+// Connect three short-lived LAN clients in sequence to the same unattended host.
+static FAutoConsoleCommandWithWorld ReconnectCheck(TEXT("Playground.TestReconnect"),
+    TEXT("Check guest cleanup, restore and occupied fallback."),
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+{
+    if (!FApp::IsUnattended() || !World || World->GetNetMode() != NM_ListenServer
+        || !FParse::Param(FCommandLine::Get(), TEXT("TestReconnect"))
+        || !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"))) return;
+    auto* Host = World->GetFirstPlayerController();
+    if (!Host || !Host->GetPawn()) return;
+    Host->GetPawn()->TeleportTo(FVector(-820, 200, 100), FRotator::ZeroRotator);
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Host,
+        [World, Host, Owner = Host->GetPawn(), Step = 0](float) mutable
+    {
+        APlayerController* Guest = nullptr;
+        for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+            if (It->Get() != Host) Guest = It->Get();
+        const bool Joining = Step % 2 == 0;
+        if (Joining != (Guest != nullptr) || (Guest && !Guest->GetPawn())) return true;
+        int32 Pawns = 0;
+        for (TActorIterator<APlaygroundCharacter> It(World); It; ++It) ++Pawns;
+        const int32 Expected = Joining ? 2 : 1;
+        bool Passed = Host->GetPawn() == Owner && Pawns == Expected
+            && World->GetGameState()->PlayerArray.Num() == Expected;
+        const FVector Spot(-625, 255, 98);
+        const FRotator View(-12, 65, 0);
+        if (Step == 0)
+        {
+            Passed &= Guest->GetPawn()->TeleportTo(Spot, FRotator(0, View.Yaw, 0));
+            Guest->SetControlRotation(View);
+            Guest->ClientSetRotation(View, true);
+        }
+        if (Step == 2)
+            Passed &= Guest->GetPawn()->GetActorLocation().Equals(Spot, 3)
+                && Guest->GetControlRotation().Equals(View, .5);
+        if (Step == 3) Passed &= Owner->TeleportTo(Spot, FRotator::ZeroRotator);
+        if (Step == 4)
+        {
+            const FVector Here = Guest->GetPawn()->GetActorLocation();
+            Passed &= FVector::Dist2D(Here, Spot) > 100 && FMath::Abs(Here.Y) < 1
+                && (FMath::Abs(Here.X + 400) < 1 || FMath::Abs(Here.X + 1000) < 1);
+        }
+        UE_LOG(LogTemp, Display, TEXT("Reconnect check %d: %s pawns=%d"), Step, Passed ? TEXT("PASS") : TEXT("FAIL"), Pawns);
+        return Passed && ++Step < 6;
+    }), .5f);
+}));
+#endif

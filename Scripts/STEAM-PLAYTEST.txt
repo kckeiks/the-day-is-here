@@ -20,6 +20,10 @@ In solo play press Esc and choose Host Game to share the current world.
 Stop Hosting returns the host to solo. Joining another world or quitting
 discards unsaved local progress. There are no world saves in this build.
 Rejoin Last Session looks for the last host's current game on Steam.
+Leave Game removes your character. Rejoin with the same Steam account
+to recover your position and view while that world is still running.
+If someone blocks your spot, you return at a free arena start.
+If the host leaves, use the menu to rejoin or choose another game.
 Settings changes field of view and the frame rate limit.
 
 Backup: the host can open Esc > Invite Steam Friend. Both players must

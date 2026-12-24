@@ -4,13 +4,13 @@
 
 **Blocked by:** 02: Two players moving in one world.
 
-**Status:** ready-for-agent
+**Status:** Implemented. [Packaged loopback chase and reconnect tests passed](../TEST-RECORD-06.md).
 
-- [ ] Exactly three placeholder enemies are present in a newly started test encounter.
-- [ ] The server chooses targets and controls enemy navigation and gameplay movement.
-- [ ] Enemies always know player positions and choose the nearest available living target; until death exists, connected players are treated as living.
-- [ ] Enemies navigate around simple obstacles and move slightly slower than a running player.
-- [ ] Enemies retarget when their target disconnects and remain stable when there are no available targets.
-- [ ] Host and guest see consistent enemy positions and chases in packaged local-network play.
-- [ ] Sight, hearing, stealth, stamina, weapons, and horde-scale behavior are outside this ticket.
+- [x] Exactly three placeholder enemies are present in a newly started test encounter.
+- [x] The server chooses targets and controls enemy navigation and gameplay movement.
+- [x] Enemies choose the nearest visible, reachable living target and stop if no player qualifies. Connected players count as living until death exists.
+- [x] Enemies navigate around simple obstacles at 80% of sprint speed.
+- [x] Enemies retarget when their target disconnects and remain stable when there are no available targets.
+- [x] Host and guest see consistent enemy positions and chases in packaged local-network play.
+- [x] Hearing, stealth systems, stamina, weapons, and horde-scale behavior are outside this ticket.
 

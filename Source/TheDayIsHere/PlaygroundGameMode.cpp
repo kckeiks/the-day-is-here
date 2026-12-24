@@ -4,6 +4,9 @@
 #include "PlaygroundEnemy.h"
 #include "PlaygroundGameInstance.h"
 #include "PlaygroundHUD.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/NetConnection.h"
+#include "GameFramework/PlayerState.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -19,6 +22,7 @@ APlaygroundGameMode::APlaygroundGameMode()
 {
     DefaultPawnClass = APlaygroundCharacter::StaticClass();
     HUDClass = APlaygroundHUD::StaticClass();
+    PlayerControllerClass = APlaygroundPlayerController::StaticClass();
 
     GameStateClass = APlaygroundGameState::StaticClass();
 }
@@ -64,6 +68,88 @@ void APlaygroundGameMode::PreLogin(const FString& Options, const FString& Addres
     }
 }
 
+APlayerController* APlaygroundGameMode::Login(UPlayer* Player, ENetRole InRemoteRole, const FString& Portal,
+    const FString& Options, const FUniqueNetIdRepl& Id, FString& Error)
+{
+    // Two connections can pass PreLogin before either has a controller.
+    if (Cast<UNetConnection>(Player) && GetGameInstance<UPlaygroundGameInstance>()->IsSteamPlay()
+        && GetNumPlayers() >= 2)
+    {
+        Error = TEXT("The playground is full.");
+        return nullptr;
+    }
+    return Super::Login(Player, InRemoteRole, Portal, Options, Id, Error);
+}
+
+FString APlaygroundGameMode::GuestKey(const APlayerController* Player) const
+{
+    if (!Player || Player->IsLocalPlayerController() || !Player->PlayerState) return {};
+    const auto* Game = GetGameInstance<UPlaygroundGameInstance>();
+    if (!Game || !Game->IsSteamPlay())
+    {
+#if UE_BUILD_DEVELOPMENT
+        // One synthetic guest for unattended loopback regression tests only.
+        if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("TestReconnect")))
+            return TEXT("TestGuest");
+#endif
+        return {};
+    }
+    // PreLogin has matched this ID to the authenticated Steam Sockets peer.
+    const auto& Id = Player->PlayerState->GetUniqueId();
+    return Id.IsValid() && Id.GetUniqueNetId()->GetType() == STEAM_SUBSYSTEM
+        ? Id.GetUniqueNetId()->ToString() : FString();
+}
+
+void APlaygroundPlayerController::PawnLeavingGame()
+{
+    // Logout runs after the base controller has already destroyed its pawn.
+    if (auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>())
+        Mode->RememberGuest(this);
+    Super::PawnLeavingGame();
+}
+
+void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
+{
+    const FString Key = GuestKey(Guest);
+    if (Key.IsEmpty() || !IsValid(Guest->GetPawn())) return;
+    const FGuestState State{Guest->GetPawn()->GetActorLocation(), Guest->GetControlRotation()};
+    DepartedGuests.Add(Key, State);
+    UE_LOG(LogTemp, Display, TEXT("Guest left at %s view %s"), *State.Location.ToString(), *State.View.ToString());
+}
+
+bool APlaygroundGameMode::CanSpawnAt(const FVector& Location) const
+{
+    const auto* Capsule = GetDefault<APlaygroundCharacter>()->GetCapsuleComponent();
+    return !Location.ContainsNaN() && Location.Z > GetWorld()->GetWorldSettings()->KillZ
+        && !GetWorld()->OverlapBlockingTestByProfile(Location, FQuat::Identity,
+            Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape());
+}
+
+void APlaygroundGameMode::RestartPlayer(AController* Player)
+{
+    auto* PC = Cast<APlayerController>(Player);
+    const FString Key = GuestKey(PC);
+    const FGuestState* Saved = DepartedGuests.Find(Key);
+    if (!Saved || PC->GetPawn())
+    {
+        Super::RestartPlayer(Player);
+        return;
+    }
+
+    const bool bClear = CanSpawnAt(Saved->Location);
+    if (bClear)
+        RestartPlayerAtTransform(PC, FTransform(FRotator(0, Saved->View.Yaw, 0), Saved->Location));
+    if (!PC->GetPawn()) Super::RestartPlayer(PC);
+    if (!PC->GetPawn()) return;
+
+    // FinishRestartPlayer normally sends only the upright pawn's rotation.
+    PC->SetControlRotation(Saved->View);
+    PC->ClientSetRotation(Saved->View, true);
+    UE_LOG(LogTemp, Display, TEXT("Guest return %s at %s view %s"), bClear ? TEXT("clear") : TEXT("fallback"),
+        *PC->GetPawn()->GetActorLocation().ToString(), *Saved->View.ToString());
+    DepartedGuests.Remove(Key);
+}
+
 AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
     // Prefer the start farthest from the existing player, even if they moved.
@@ -71,7 +157,7 @@ AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Playe
     double BestDistance = -1;
     for (APlayerStart* Start : ArenaStarts)
     {
-        if (!IsValid(Start)) continue;
+        if (!IsValid(Start) || !CanSpawnAt(Start->GetActorLocation())) continue;
         double Distance = TNumericLimits<double>::Max();
         for (TActorIterator<APawn> It(GetWorld()); It; ++It)
         {

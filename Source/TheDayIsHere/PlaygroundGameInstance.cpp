@@ -1,6 +1,7 @@
 #include "PlaygroundGameInstance.h"
 
 #include "PlaygroundHUD.h"
+#include "PlaygroundGameMode.h"
 #include "Engine/Engine.h"
 #include "Interfaces/OnlinePresenceInterface.h"
 #include "Misc/ConfigCacheIni.h"
@@ -142,16 +143,14 @@ void UPlaygroundGameInstance::RefreshHosts()
     bRejoining = false;
     SetStatus(TEXT("Checking Steam friends..."));
     auto Friends = IOnlineSubsystem::Get()->GetFriendsInterface();
-    if (Friends)
-    {
-        Friends->ReadFriendsList(0, EFriendsLists::ToString(EFriendsLists::InGamePlayers),
-            FOnReadFriendsListComplete::CreateUObject(this, &ThisClass::FriendsRead));
-    }
-    else FriendsRead(0, false, FString(), FString());
+    if (!Friends || !Friends->ReadFriendsList(0, EFriendsLists::ToString(EFriendsLists::InGamePlayers),
+            FOnReadFriendsListComplete::CreateUObject(this, &ThisClass::FriendsRead)))
+        FriendsRead(0, false, FString(), FString());
 }
 
 void UPlaygroundGameInstance::FriendsRead(int32 User, bool bSuccess, const FString& List, const FString& Error)
 {
+    if (!bSearching || !IsIdle()) return;
     TArray<TSharedRef<FOnlineFriend>> Friends;
     if (!bSuccess || !IOnlineSubsystem::Get()->GetFriendsInterface()->GetFriendsList(User, List, Friends))
     {
@@ -341,11 +340,17 @@ void UPlaygroundGameInstance::InviteAccepted(bool bSuccess, int32 LocalUser, FUn
         return;
     }
 
+    // Result may refer to an element of Hosts. Keep it alive through JoinSession.
+    const FOnlineSessionSearchResult Target = Result;
+    Hosts.Reset();
+    Candidates.Reset();
+    SearchingFor.Reset();
+    bSearching = false;
     ResumeForTravel();
     Phase = EPhase::Joining;
     SetStatus(TEXT("Joining your friend's Steam lobby..."));
     GetTimerManager().SetTimer(Timeout, this, &ThisClass::TimedOut, 35.f);
-    if (!Sessions->JoinSession(0, NAME_GameSession, Result) && Phase == EPhase::Joining)
+    if (!Sessions->JoinSession(0, NAME_GameSession, Target) && Phase == EPhase::Joining)
         ResetSession(TEXT("Lobby unavailable. Ask the host for a new invite."));
 }
 
@@ -395,17 +400,31 @@ void UPlaygroundGameInstance::MapLoaded(UWorld* World)
 
 void UPlaygroundGameInstance::ResetSession(const FString& Message)
 {
+    const bool bJoinFailed = Phase == EPhase::Joining || Phase == EPhase::Connecting;
     Phase = EPhase::Idle;
     GetTimerManager().ClearTimer(Timeout);
+    Hosts.Reset();
     if (Sessions->GetNamedSession(NAME_GameSession)) Sessions->DestroySession(NAME_GameSession);
     SetStatus(Message);
+    if (bJoinFailed && GetWorld() && GetWorld()->GetNetMode() == NM_Standalone)
+    {
+        if (auto* PC = GetFirstLocalPlayerController())
+            if (auto* HUD = Cast<APlaygroundHUD>(PC->GetHUD())) HUD->SetMenu(true);
+    }
 }
 
 void UPlaygroundGameInstance::LeaveSteam()
 {
     if (Phase == EPhase::Idle) return;
     const bool bGuest = IsGuest();
-    if (IsHosting()) GEngine->ShutdownWorldNetDriver(GetWorld());
+    if (IsHosting())
+    {
+        // Driver shutdown destroys remote pawns before controller cleanup.
+        if (auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>())
+            for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+                Mode->RememberGuest(It->Get());
+        GEngine->ShutdownWorldNetDriver(GetWorld());
+    }
     if (Phase == EPhase::Connecting) GEngine->CancelPending(GetWorld());
     ResetSession(TEXT("Session closed. Ready for another game."));
     if (bGuest) UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry"));
@@ -421,7 +440,9 @@ void UPlaygroundGameInstance::NetworkFailed(UWorld* World, UNetDriver* Driver,
     ENetworkFailure::Type Failure, const FString& Reason)
 {
     if (Phase == EPhase::Idle || Phase == EPhase::Hosting) return;
-    ResetSession(TEXT("Lost connection to the host. Check Steam and request a new invite."));
+    // Unreal's disconnect travel loads Entry. Its HUD opens the menu in Idle.
+    ResetSession(IsGuest() ? TEXT("Host left or connection lost. Rejoin or choose another game.")
+        : TEXT("Could not connect to host. Refresh and try again."));
 }
 
 void UPlaygroundGameInstance::TravelFailed(UWorld* World, ETravelFailure::Type Failure, const FString& Reason)

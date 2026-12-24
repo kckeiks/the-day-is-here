@@ -3,10 +3,19 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "PlaygroundGameMode.generated.h"
 
 class UStaticMesh;
 class APlayerStart;
+
+UCLASS()
+class THEDAYISHERE_API APlaygroundPlayerController : public APlayerController
+{
+    GENERATED_BODY()
+public:
+    virtual void PawnLeavingGame() override;
+};
 
 UCLASS()
 class THEDAYISHERE_API APlaygroundGameMode : public AGameModeBase
@@ -19,8 +28,21 @@ public:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
     virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+    virtual APlayerController* Login(UPlayer* Player, ENetRole InRemoteRole, const FString& Portal,
+        const FString& Options, const FUniqueNetIdRepl& Id, FString& Error) override;
+    virtual void RestartPlayer(AController* Player) override;
+    void RememberGuest(APlayerController* Guest);
 
 private:
+    struct FGuestState
+    {
+        FVector Location;
+        FRotator View;
+    };
+    TMap<FString, FGuestState> DepartedGuests;
+    FString GuestKey(const APlayerController* Player) const;
+    bool CanSpawnAt(const FVector& Location) const;
+
     UPROPERTY()
     TArray<TObjectPtr<APlayerStart>> ArenaStarts;
 };
