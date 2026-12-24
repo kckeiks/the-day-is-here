@@ -1,6 +1,7 @@
 #include "PlaygroundGameMode.h"
 
 #include "PlaygroundCharacter.h"
+#include "PlaygroundGameInstance.h"
 #include "PlaygroundHUD.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -36,6 +37,18 @@ void APlaygroundGameMode::InitGame(const FString& MapName, const FString& Option
         const FVector Location(Index == 0 ? -1000 : -400, 0, 110);
         const FRotator Rotation(0, Index == 0 ? 0 : 180, 0);
         ArenaStarts.Add(GetWorld()->SpawnActor<APlayerStart>(Location, Rotation));
+    }
+}
+
+void APlaygroundGameMode::PreLogin(const FString& Options, const FString& Address,
+    const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+    Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+    const auto* Game = GetGameInstance<UPlaygroundGameInstance>();
+    if (Game && Game->IsSteamPlay() && ErrorMessage.IsEmpty())
+    {
+        if (!Game->CanAdmit(Address, UniqueId)) ErrorMessage = TEXT("Steam friends only.");
+        else if (GetNumPlayers() >= 2) ErrorMessage = TEXT("The playground is full.");
     }
 }
 

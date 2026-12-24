@@ -9,7 +9,7 @@ UE 5.9.0, Windows Development, archive Windows-20261223-231422. Tested on one PC
 | First-person views and distinct spawns | Passed. Each run rendered one side offscreen. Host 256 saw guest 257 and guest 257 saw host 256. Both showed two connected players. Bodies appear dark against the walls. |
 | Editor multiplayer Play In Editor | Pending |
 | Walking, sprint transitions, jumps, mantle and collision on both peers | Pending |
-| Two physical machines, both host directions | Pending |
+| Two physical machines, both host directions | Ned hosted successfully in the Ticket 03 Steam build. Reverse direction pending. |
 
 Local evidence is under Saved (Ticket02Package.log, LANHost.log, LANGuest.log, SecondHost.log and SecondGuest.log) and the archive's TheDayIsHere/Saved/Agent folder (HostLAN.png and GuestLAN.png). Tests launched the packaged binary directly with the LAN URLs.
 
@@ -21,8 +21,8 @@ Follow the [LAN instructions](../../README.md#ticket-02-lan-play). With both pla
 
 | Host | Guest | Movement and collision | Notes |
 | --- | --- | --- | --- |
-| PC A | PC B | Pending | |
-| PC B | PC A | Pending | |
+| Ned | Friend | Both saw each other move. Sprint, jump, mantle and collision pending. | [Steam playtest](TEST-RECORD-03.md) |
+| Friend | Ned | Pending | |
 
 ## Color update, Windows-20261223-232111
 

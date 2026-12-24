@@ -1,0 +1,25 @@
+THE DAY IS HERE    /    PLAYTEST 04
+
+1. Both players extract the whole ZIP. Open Steam and sign into separate
+   accounts that are friends. Run TheDayIsHere.exe on both PCs.
+2. Compare the build text at the bottom of the menu. It must match.
+3. One player clicks Host Game. Wait until the HUD says Hosting.
+4. The other player clicks Join Friend and then Join next to the host.
+   If the list is empty, allow time for Steam to update, then click Refresh.
+   Make sure Steam shows the host as online and game activity is visible.
+5. Check for Connected: 2. Try walking, running, jumping and mantling.
+
+Esc opens or closes the menu. Solo pauses. Online play keeps running.
+Play Solo works offline. Start Steam before launch for online features.
+In solo play press Esc and choose Host Game to share the current world.
+Stop Hosting returns the host to solo. Joining another world or quitting
+discards unsaved local progress. There are no world saves in this build.
+Rejoin Last Session looks for the last host's current game on Steam.
+Settings changes field of view and the frame rate limit.
+
+Backup: the host can open Esc > Invite Steam Friend. Both players must
+already be in the game when accepting via Shift+Tab. Steam may show
+Spacewar because App ID 480 is shared for development. This project
+does not install or update through Steam. Do not launch Spacewar.
+
+For direct IP use Host-LAN.cmd and Join-LAN.cmd. No Steam needed.

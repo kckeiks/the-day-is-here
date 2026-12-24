@@ -1,6 +1,6 @@
 # The Day Is Here
 
-Windows-first Unreal C++ co-op survival prototype. Play the first-person arena solo or with a second player over a local network.
+Windows-first Unreal C++ co-op survival prototype. Play the first-person arena solo, over LAN or with a Steam friend in the development build.
 
 ## Pinned development environment
 
@@ -21,7 +21,18 @@ cd the-day-is-here
 git lfs pull
 ```
 
-For an existing checkout use `git pull` and `git lfs pull` instead. The initial arena uses engine primitives, so no project binary assets are needed yet. Future Unreal binary assets are covered by `.gitattributes`.
+For an existing checkout use `git pull` and `git lfs pull`. Unreal binary assets are covered by `.gitattributes`.
+
+## Project files
+
+| Folder | Contents |
+| --- | --- |
+| [Content/UI/MainMenu](Content/UI/MainMenu) | `PortlandTitle.png` is the in-game background with the title included. |
+| [Source](Source) and [Config](Config) | Unreal C++ code, build rules and game settings. |
+| [Scripts](Scripts) | Build tools, launchers and playtest instructions. |
+| `Artifacts/` and `Saved/` | Local builds, ZIPs, logs and screenshots. Git ignores these folders. |
+
+Group new artwork by feature under `Content/`. To update the title screen, replace `PortlandTitle.png` and rebuild. The HUD loads this PNG directly, and `TheDayIsHere.Build.cs` includes it in the package.
 
 ## Build and open in Unreal
 
@@ -44,6 +55,19 @@ The script invokes Unreal Automation Tool to build, cook, stage, package and arc
 
 Controls: **WASD** move, **mouse** look, **Shift** run, **Space** jump / mantle. Use Alt+F4 to close the prototype.
 
+## Solo and Steam menu
+
+Extract the same **Win64 Development** ZIP on both PCs. Open **TheDayIsHere.exe** for the main menu. Play-Steam.cmd is an optional shortcut to the same EXE. The build label at the bottom must match.
+
+- **Play Solo** starts offline. **Esc** pauses the solo simulation. Click **Resume** to continue.
+- **Host Game** shares the current arena with Steam friends. The host keeps their current survivor, position and view. **Esc** keeps simulation running online, even before the first guest joins. Choose **Stop Hosting and Play Solo** to return to the same world.
+- **Join Friend** checks for compatible games hosted by your Steam friends. Sign in to separate Steam accounts before launch. Click **Join** beside the host. Use **Refresh** if Steam just updated its presence. **Rejoin Last Session** looks up the last host's current game. The host can also use **Invite Steam Friend** if game activity is hidden. Accept via Shift+Tab while this game is already running.
+- **Settings** lets you cycle field of view and frame limit. **Quit** exits. Joining a different world or quitting discards unsaved world progress.
+
+Steam App ID **480** is shared for development and can appear as Spacewar. The game checks the project and protocol marker, lobby flags and friendship. The development package is shared privately. Steam does not update it. Direct LAN launchers bypass Steam. The editor retains the IP driver.
+
+See [the included guide](Scripts/STEAM-PLAYTEST.txt), [menu test record](.scratch/first-playable/TEST-RECORD-04.md) and [prior Steam test record](.scratch/first-playable/TEST-RECORD-03.md).
+
 ## Ticket 02 LAN play
 
 Use the same Win64 Development package on both PCs. Extract the entire folder first.
@@ -52,7 +76,7 @@ Use the same Win64 Development package on both PCs. Extract the entire folder fi
 2. On the guest PC, double-click **Join-LAN.cmd** and enter that address, for example `192.168.1.25`. For two processes on one PC use `127.0.0.1`.
 3. Check both HUDs for **Connected: 2** and different player IDs. Each player should see the other dummy directly ahead. The first two players are cyan and orange. Your HUD shows your own color, and the label above the other player matches their body. The visor marks the front of the head. Alt+F4 leaves the game. Closing the host ends the session.
 
-Use a trusted LAN. This prototype uses direct IP over UDP 7777 without authentication or session discovery. If the guest cannot connect, check the host's private-network firewall permissions, the IP address and whether Wi-Fi isolates clients. Launching the EXE directly still opens solo play.
+Use a trusted LAN. This prototype uses direct IP over UDP 7777 without authentication or session discovery. If the guest cannot connect, check the host's private-network firewall permissions, the IP address and whether Wi-Fi isolates clients. Launching the EXE directly opens the menu.
 
 For a quick editor test, select **Play > Advanced Settings**, set **Number of Players** to 2 and **Net Mode** to **Play As Listen Server**, then play in new editor windows. For separate processes, turn off **Run Under One Process**. See the [Ticket 02 test record](.scratch/first-playable/TEST-RECORD-02.md).
 

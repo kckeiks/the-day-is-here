@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Packaged Windows playground.
 
-**Status:** Implemented. Packaged loopback verified. [Two-PC and movement checks pending](../TEST-RECORD-02.md).
+**Status:** Two-PC movement confirmed with Ned hosting over Steam. [Role swap and remaining checks](../TEST-RECORD-02.md).
 
 - [x] A minimal host and direct/local-network join flow starts a listen-server session with two distinct player characters.
 - [x] Each player has a first-person camera and sees the other player's identifiable placeholder body.

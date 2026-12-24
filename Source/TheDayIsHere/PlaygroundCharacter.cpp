@@ -1,6 +1,7 @@
 #include "PlaygroundCharacter.h"
 
 #include "PlaygroundMovement.h"
+#include "PlaygroundGameInstance.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -134,6 +135,13 @@ void APlaygroundCharacter::Tick(float DeltaSeconds)
 void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    auto* Game = GetGameInstance<UPlaygroundGameInstance>();
+    if (Game && Game->IsSteamPlay())
+    {
+        PlayerInputComponent->BindKey(EKeys::F5, IE_Pressed, Game, &UPlaygroundGameInstance::HostSteam);
+        PlayerInputComponent->BindKey(EKeys::F6, IE_Pressed, Game, &UPlaygroundGameInstance::ShowSteamFriends);
+        PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, Game, &UPlaygroundGameInstance::LeaveSteam);
+    }
     PlayerInputComponent->BindAxis("MoveForward", this, &APlaygroundCharacter::MoveForward);
     PlayerInputComponent->BindAxis("MoveRight", this, &APlaygroundCharacter::MoveRight);
     PlayerInputComponent->BindAxis("Turn", this, &APawn::AddControllerYawInput);

@@ -4,12 +4,12 @@
 
 **Blocked by:** 03: Steam friends playing across home networks.
 
-**Status:** ready-for-agent
+**Status:** Implemented. [Packaged solo and hosting checks passed](../TEST-RECORD-04.md). Direct friend discovery and rejoin need a two-PC test.
 
-- [ ] Offline solo play can start without Steam connectivity.
-- [ ] The owner can change between offline solo and Steam hosting without creating a different owner survivor or resetting their current position and orientation.
-- [ ] Owner identity remains stable when changing between a local profile and authenticated Steam identity; display names and temporary connection IDs are not identity keys.
-- [ ] Opening the offline solo pause menu freezes gameplay simulation and closing it resumes gameplay.
-- [ ] Opening a menu in an online hosted session does not pause the world, including when the host opens it or is its only current player.
-- [ ] Verify the mode switch and pause behavior in packaged builds; persistence across application restarts is delivered by later save tickets.
+- [x] Offline solo play can start without Steam connectivity.
+- [x] The owner can change between offline solo and Steam hosting without creating a different owner survivor or resetting their current position and orientation.
+- [x] Owner identity remains stable when changing between a local profile and authenticated Steam identity; display names and temporary connection IDs are not identity keys.
+- [x] Opening the offline solo pause menu freezes gameplay simulation and closing it resumes gameplay.
+- [x] Opening a menu in an online hosted session does not pause the world, including when the host opens it or is its only current player.
+- [x] Verify the mode switch and pause behavior in packaged builds; persistence across application restarts is delivered by later save tickets.
 
