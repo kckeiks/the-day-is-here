@@ -21,6 +21,26 @@
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
 
+namespace
+{
+    FString SurvivorName(const APlayerState& Player)
+    {
+        const FString Name = Player.GetPlayerName();
+        return Name.IsEmpty() ? FString::Printf(TEXT("Player %d"), Player.GetPlayerId()) : Name;
+    }
+
+    const TCHAR* SupplyName(EStarterSupply Supply)
+    {
+        switch (Supply)
+        {
+        case EStarterSupply::Knife: return TEXT("Knife");
+        case EStarterSupply::Food: return TEXT("Food");
+        case EStarterSupply::Drink: return TEXT("Drink");
+        default: return TEXT("Empty");
+        }
+    }
+}
+
 void APlaygroundHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -36,54 +56,91 @@ void APlaygroundHUD::DrawHUD()
     const float Y = Canvas->ClipY * 0.5f;
     APlayerController* Local = GetOwningPlayerController();
     const auto* Self = Local ? Cast<APlaygroundCharacter>(Local->GetPawn()) : nullptr;
-    if (Self && Self->IsDead())
-    {
-        DrawDeathScreen();
-        return;
-    }
+    const bool bDead = Self && Self->IsDead();
+    if (bDead) DrawDeathScreen();
     else
     {
         DrawLine(X - 6.f, Y, X + 6.f, Y, FLinearColor::White, 1.f);
         DrawLine(X, Y - 6.f, X, Y + 6.f, FLinearColor::White, 1.f);
-        DrawText(TEXT("THE DAY IS HERE"), FLinearColor::White, 24.f, 24.f);
-        DrawText(TEXT("WASD  Move   |   Mouse  Look   |   Shift  Run   |   Space  Jump / Mantle"),
-            FLinearColor::White, 24.f, 48.f);
+        DrawText(TEXT("WASD  Move   |   Mouse  Look   |   Shift  Sprint   |   Space  Jump / Mantle"),
+            FLinearColor::White, 24.f, 24.f);
+        if (Local && Local->HasAuthority())
+            DrawText(TEXT("F8  Reset encounter"), FLinearColor::White, 24, 48);
     }
-    if (Local && Local->HasAuthority())
-        DrawText(TEXT("F8  Reset encounter"), FLinearColor::White, 24, 96);
+
+    if (Self) DrawSurvivorStatus(*Self, bDead);
+    if (Local) DrawTeammates(*Local, !bDead);
+    if (bDead) return;
 
     if (Game && Game->IsSteamPlay())
     {
         DrawRect(FLinearColor(0, 0, 0, .7f), 14, Canvas->ClipY - 48, 530, 36);
         DrawText(TEXT("Esc  Menu    |    ") + Game->GetSteamStatus(), FLinearColor::White, 24, Canvas->ClipY - 37);
     }
+}
+
+void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bool bCompact)
+{
+    const auto& Status = Survivor.GetSurvivorStatus();
+    const auto* Player = Survivor.GetPlayerState();
+    constexpr float Left = 24.f;
+    constexpr float Width = 208.f;
+    float Row = bCompact ? 24.f : 80.f;
+    DrawRect(FLinearColor(0, 0, 0, .76f), Left - 8, Row - 6, Width + 16, bCompact ? 61.f : 226.f);
+    DrawText(Player ? SurvivorName(*Player) : TEXT("Survivor"), Survivor.GetPlayerColor(), Left, Row);
+    Row += 22;
+    const auto Meter = [this, &Row](const TCHAR* Label, float Value, FLinearColor Color)
+    {
+        const FString Number = FString::SanitizeFloat(Value, 0);
+        DrawText(FString::Printf(TEXT("%s  %s / 100"), Label, *Number), FLinearColor::White, Left, Row);
+        DrawRect(FLinearColor(.12f, .14f, .16f), Left, Row + 17, Width, 5);
+        if (Value > 0.f) DrawRect(Color, Left, Row + 17, Width * Value / 100.f, 5);
+        Row += 29;
+    };
+    Meter(TEXT("Health"), Survivor.IsDead() ? 0.f : Status.Health, FLinearColor(.89f, .24f, .24f));
+    if (bCompact) return;
+    Meter(TEXT("Stamina"), Status.Stamina, FLinearColor(.39f, .84f, .46f));
+    Meter(TEXT("Hunger"), Status.Hunger, FLinearColor(.94f, .65f, .28f));
+    Meter(TEXT("Thirst"), Status.Thirst, FLinearColor(.32f, .71f, 1.f));
+    for (int32 Slot = 0; Slot < FSurvivorStatus::SlotCount; ++Slot)
+    {
+        const bool bSelected = Slot == Status.SelectedSlot;
+        if (bSelected) DrawRect(FLinearColor(.2f, .27f, .34f), Left - 3, Row, Width + 6, 19);
+        DrawText(FString::Printf(TEXT("%d   %s%s"), Slot + 1, SupplyName(Status.Slots[Slot]),
+            bSelected ? TEXT("  (selected)") : TEXT("")), FLinearColor::White, Left, Row);
+        Row += 20;
+    }
+    if (Status.CanConsume())
+        DrawText(Status.SelectedSupply() == EStarterSupply::Food ? TEXT("E   Eat food") : TEXT("E   Drink"),
+            FLinearColor::White, Left, Row);
+}
+
+void APlaygroundHUD::DrawTeammates(const APlayerController& Local, bool bShowWorldLabels)
+{
     const AGameStateBase* State = GetWorld()->GetGameState();
-    if (!State || !Local || !Local->PlayerState || GetNetMode() == NM_Standalone) return;
-
-    const TCHAR* SessionRole = GetNetMode() == NM_ListenServer ? TEXT("Host") : TEXT("Guest");
-    DrawText(FString::Printf(TEXT("%s  |  Player %d  |  Connected: %d"), SessionRole,
-        Local->PlayerState->GetPlayerId(), State->PlayerArray.Num()), Self ? Self->GetPlayerColor() : FLinearColor::White, 24, 72);
-
-    float Row = 120;
+    if (!State) return;
+    float Row = 24.f;
     for (const APlayerState* Other : State->PlayerArray)
     {
-        const auto* Pawn = Other ? Cast<APlaygroundCharacter>(Other->GetPawn()) : nullptr;
-        if (!Pawn || Pawn == Self) continue;
-        if (Pawn->IsDead())
-        {
-            DrawText(FString::Printf(TEXT("Player %d died"), Other->GetPlayerId()), Pawn->GetPlayerColor(), 24, Row);
-            Row += 22;
-            continue;
-        }
-        if (!Local->LineOfSightTo(Pawn)) continue;
+        if (!Other || Other == Local.PlayerState) continue;
+        const auto* Pawn = Cast<APlaygroundCharacter>(Other->GetPawn());
+        if (!Pawn) continue;
+        const FString Name = SurvivorName(*Other);
+        const FString Entry = FString::Printf(TEXT("%s  |  %s"), *Name, Pawn->IsDead() ? TEXT("Dead") : TEXT("Alive"));
+        float EntryWidth, EntryHeight;
+        GetTextSize(Entry, EntryWidth, EntryHeight);
+        const float Right = Canvas->ClipX - 24.f;
+        DrawRect(FLinearColor(0, 0, 0, .76f), Right - EntryWidth - 8, Row - 2, EntryWidth + 16, EntryHeight + 4);
+        DrawText(Entry, Pawn->GetPlayerColor(), Right - EntryWidth, Row);
+        Row += EntryHeight + 8;
+        if (!bShowWorldLabels || Pawn->IsDead() || !Local.LineOfSightTo(Pawn)) continue;
         FVector2D Screen;
-        if (Local->ProjectWorldLocationToScreen(Pawn->GetActorLocation() + FVector(0, 0, 110), Screen, true))
+        if (Local.ProjectWorldLocationToScreen(Pawn->GetActorLocation() + FVector(0, 0, 110), Screen, true))
         {
-            const FString Label = FString::Printf(TEXT("Player %d"), Other->GetPlayerId());
             float Width, Height;
-            GetTextSize(Label, Width, Height);
+            GetTextSize(Name, Width, Height);
             DrawRect(FLinearColor(0, 0, 0, .7f), Screen.X - Width / 2 - 5, Screen.Y - 2, Width + 10, Height + 4);
-            DrawText(Label, Pawn->GetPlayerColor(), Screen.X - Width / 2, Screen.Y);
+            DrawText(Name, Pawn->GetPlayerColor(), Screen.X - Width / 2, Screen.Y);
         }
     }
 }

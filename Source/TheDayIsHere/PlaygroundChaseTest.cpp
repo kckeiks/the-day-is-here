@@ -137,7 +137,7 @@ void APlaygroundGameState::BeginPlay()
             if (HasAuthority() && Phase == EPhase::Setup)
             {
                 // Measure sustained approach slots without ending pursuit on first touch.
-                It->bLethalContact = false;
+                It->bDamageOnContact = false;
                 It->SetActorLocation(FVector((Count-2)*100, -100, 0));
             }
             const FVector P = It->GetActorLocation();

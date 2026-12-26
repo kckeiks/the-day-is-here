@@ -60,14 +60,34 @@ APlaygroundCharacter::APlaygroundCharacter(const FObjectInitializer& ObjectIniti
         Part->SetRelativeScale3D(Scale);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetOwnerNoSee(true);
+        return Part;
     };
     AddPart(TEXT("Head"), FVector(0, 0, 70), FVector(.34, .34, .36));
     AddPart(TEXT("Visor"), FVector(17, 0, 71), FVector(.05, .29, .12), true);
     AddPart(TEXT("Torso"), FVector(0, 0, 16), FVector(.32, .44, .70));
     AddPart(TEXT("LeftArm"), FVector(0, -30, 12), FVector(.16, .14, .68), true);
-    AddPart(TEXT("RightArm"), FVector(0, 30, 12), FVector(.16, .14, .68), true);
+    auto* RightArm = AddPart(TEXT("RightArm"), FVector(0, 30, 12), FVector(.16, .14, .68), true);
     AddPart(TEXT("LeftLeg"), FVector(0, -12, -57), FVector(.22, .19, .78), true);
     AddPart(TEXT("RightLeg"), FVector(0, 12, -57), FVector(.22, .19, .78), true);
+
+    auto AddKnife = [this](FName Name, USceneComponent* Parent, FVector Position, FRotator Rotation)
+    {
+        auto* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Part->SetupAttachment(Parent);
+        Part->SetStaticMesh(Cube.Object);
+        Part->SetRelativeLocation(Position);
+        Part->SetRelativeRotation(Rotation);
+        Part->SetRelativeScale3D(FVector(.27, .045, .026));
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetVisibility(false);
+        return Part;
+    };
+    FirstPersonKnife = AddKnife(TEXT("FirstPersonKnife"), FirstPersonCamera, FVector(43, 19, -16), FRotator(32, -14, 18));
+    FirstPersonKnife->SetOnlyOwnerSee(true);
+    FirstPersonKnife->SetCastShadow(false);
+    WorldKnife = AddKnife(TEXT("WorldKnife"), GetMesh(), RightArm->GetRelativeLocation() + FVector(14, 0, -26),
+        FRotator(12, 0, 0));
+    WorldKnife->SetOwnerNoSee(true);
 
     GetCharacterMovement()->bOrientRotationToMovement = false;
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
@@ -124,13 +144,28 @@ void APlaygroundCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
     DOREPLIFETIME(APlaygroundCharacter, bIsMantling);
     DOREPLIFETIME(APlaygroundCharacter, ColorIndex);
     DOREPLIFETIME(APlaygroundCharacter, ActiveDeath);
+    DOREPLIFETIME(APlaygroundCharacter, bKnifeEquipped);
+    DOREPLIFETIME_CONDITION(APlaygroundCharacter, SurvivorStatus, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(APlaygroundCharacter, bSprintBlockedUntilRelease, COND_OwnerOnly);
+}
+
+void APlaygroundCharacter::TakeEnemyContactDamage()
+{
+    if (!HasAuthority() || IsDead()) return;
+    SurvivorStatus.Health = FMath::Max(0, SurvivorStatus.Health - 25);
+    SurvivorStatus.HealthRecoveryIn = 15.f; // Ten seconds before the first five-second recovery interval.
+    if (SurvivorStatus.Health == 0) Die();
+    else ForceNetUpdate();
 }
 
 void APlaygroundCharacter::Die()
 {
     if (!HasAuthority() || IsDead()) return;
+    SurvivorStatus.Health = 0;
+    SurvivorStatus.HealthRecoveryIn = 0.f;
     ActiveDeath = ++DeathCount;
     bIsMantling = false;
+    UpdateEquippedSupply();
     ApplyLifeState();
     ForceNetUpdate();
 }
@@ -146,6 +181,7 @@ void APlaygroundCharacter::ApplyLifeState()
     SetActorEnableCollision(!IsDead());
     for (const auto& Part : BodyParts) Part->SetVisibility(!IsDead());
     for (const auto& Part : LimbParts) Part->SetVisibility(!IsDead());
+    ApplyKnifeVisibility();
 }
 
 void APlaygroundCharacter::RequestRespawn()
@@ -167,17 +203,22 @@ void APlaygroundCharacter::ResetEncounter()
         Mode->ResetEncounter();
 }
 
-void APlaygroundCharacter::ReturnToStart(const AActor& Start)
+void APlaygroundCharacter::ReturnToStart(const AActor& Start, bool bNewSurvivor)
 {
     if (!HasAuthority() || !Controller) return;
-    RestoreSurvivor(Start.GetActorLocation(), Start.GetActorRotation(), false);
+    FSurvivorStatus Status = bNewSurvivor ? FSurvivorStatus{} : SurvivorStatus;
+    Status.Refill();
+    RestoreSurvivor(Start.GetActorLocation(), Start.GetActorRotation(), false, MoveTemp(Status));
 }
 
-void APlaygroundCharacter::RestoreSurvivor(FVector Location, FRotator View, bool bDead)
+void APlaygroundCharacter::RestoreSurvivor(FVector Location, FRotator View, bool bDead, FSurvivorStatus SavedStatus)
 {
     if (!HasAuthority() || !Controller) return;
+    SurvivorStatus = MoveTemp(SavedStatus);
+    if (bDead) SurvivorStatus.Health = 0;
     ActiveDeath = bDead ? ++DeathCount : 0;
     bIsMantling = false;
+    UpdateEquippedSupply();
     TeleportTo(Location, FRotator(0, View.Yaw, 0), false, true);
     Controller->SetControlRotation(View);
     ApplyLifeState();
@@ -196,9 +237,16 @@ void APlaygroundCharacter::ClientReturnToStart_Implementation(FVector Location, 
 void APlaygroundCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (HasAuthority() && bIsMantling)
+    if (!HasAuthority() || !Controller || IsDead()) return;
+    if (bIsMantling) UpdateMantle(DeltaSeconds);
+
+    auto* Movement = CastChecked<UPlaygroundMovement>(GetCharacterMovement());
+    const bool bSprinting = Movement->IsSprintActive() && Movement->Velocity.SizeSquared2D() > 1.0;
+    SurvivorStatus.Advance(DeltaSeconds, bSprinting);
+    if (bSprinting && SurvivorStatus.Stamina <= 0.f)
     {
-        UpdateMantle(DeltaSeconds);
+        bSprintBlockedUntilRelease = true;
+        ForceNetUpdate();
     }
 }
 
@@ -213,6 +261,10 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
         PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, Game, &UPlaygroundGameInstance::LeaveSteam);
     }
     PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ThisClass::RequestRespawn);
+    PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ThisClass::SelectFirstSlot);
+    PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ThisClass::SelectSecondSlot);
+    PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ThisClass::SelectThirdSlot);
+    PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ThisClass::UseSupply);
     if (HasAuthority()) PlayerInputComponent->BindKey(EKeys::F8, IE_Pressed, this, &ThisClass::ResetEncounter);
     PlayerInputComponent->BindAxis("MoveForward", this, &APlaygroundCharacter::MoveForward);
     PlayerInputComponent->BindAxis("MoveRight", this, &APlaygroundCharacter::MoveRight);
@@ -236,12 +288,54 @@ void APlaygroundCharacter::MoveRight(float Value)
 
 void APlaygroundCharacter::StartSprint()
 {
-    if (!IsDead()) CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = true;
+    if (!IsDead()) ObserveSprintInput(true);
 }
 
 void APlaygroundCharacter::StopSprint()
 {
-    CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = false;
+    ObserveSprintInput(false);
+}
+
+bool APlaygroundCharacter::CanSprint() const
+{
+    return !IsDead() && !bIsMantling && SurvivorStatus.Stamina > 0.f && !bSprintBlockedUntilRelease;
+}
+
+void APlaygroundCharacter::ObserveSprintInput(bool bHeld)
+{
+    auto* Movement = CastChecked<UPlaygroundMovement>(GetCharacterMovement());
+    if (HasAuthority() && Movement->bWantsSprint != bHeld)
+    {
+        bSprintBlockedUntilRelease = bHeld && SurvivorStatus.Stamina <= 0.f;
+        ForceNetUpdate();
+    }
+    Movement->bWantsSprint = bHeld;
+}
+
+void APlaygroundCharacter::ServerSelectSlot_Implementation(int32 Slot)
+{
+    if (IsDead() || !Controller || !SurvivorStatus.Slots.IsValidIndex(Slot)) return;
+    SurvivorStatus.SelectedSlot = Slot;
+    UpdateEquippedSupply();
+    ForceNetUpdate();
+}
+
+void APlaygroundCharacter::ServerUseSupply_Implementation()
+{
+    if (!IsDead() && Controller && SurvivorStatus.Consume()) ForceNetUpdate();
+}
+
+void APlaygroundCharacter::UpdateEquippedSupply()
+{
+    bKnifeEquipped = !IsDead() && SurvivorStatus.SelectedSupply() == EStarterSupply::Knife;
+    ApplyKnifeVisibility();
+}
+
+void APlaygroundCharacter::ApplyKnifeVisibility()
+{
+    const bool bShow = bKnifeEquipped && !IsDead();
+    FirstPersonKnife->SetVisibility(bShow);
+    WorldKnife->SetVisibility(bShow);
 }
 
 void APlaygroundCharacter::JumpOrMantle()

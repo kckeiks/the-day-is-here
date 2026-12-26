@@ -21,7 +21,8 @@ public:
 
 private:
     friend class APlaygroundGameState;
-    bool bLethalContact = true;
+    bool bDamageOnContact = true;
+    TSet<TWeakObjectPtr<class APlaygroundCharacter>> ContactingSurvivors;
     enum class EActivity { Chase, Investigate, Predict, Search, Roam };
     EActivity Activity = EActivity::Roam;
     FRandomStream Random;
@@ -53,5 +54,6 @@ private:
     FVector ApproachOffset = FVector::ZeroVector;
     float Stride = 0;
     FVector LastPosition = FVector::ZeroVector;
+    void UpdateSurvivorContacts();
     void Chase(float DeltaSeconds);
 };

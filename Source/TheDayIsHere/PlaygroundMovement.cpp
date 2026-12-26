@@ -1,5 +1,5 @@
 #include "PlaygroundMovement.h"
-#include "GameFramework/Character.h"
+#include "PlaygroundCharacter.h"
 
 namespace
 {
@@ -42,16 +42,23 @@ namespace
     };
 }
 
+bool UPlaygroundMovement::IsSprintActive() const
+{
+    const auto* Survivor = Cast<APlaygroundCharacter>(CharacterOwner);
+    return bWantsSprint && Survivor && Survivor->CanSprint()
+        && (IsMovingOnGround() || IsFalling()) && !IsCrouching();
+}
+
 float UPlaygroundMovement::GetMaxSpeed() const
 {
-    if (bWantsSprint && (IsMovingOnGround() || IsFalling()) && !IsCrouching()) return SprintSpeed;
-    return Super::GetMaxSpeed();
+    return IsSprintActive() ? SprintSpeed : Super::GetMaxSpeed();
 }
 
 void UPlaygroundMovement::UpdateFromCompressedFlags(uint8 Flags)
 {
     Super::UpdateFromCompressedFlags(Flags);
-    bWantsSprint = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+    const bool bHeld = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+    if (auto* Survivor = Cast<APlaygroundCharacter>(CharacterOwner)) Survivor->ObserveSprintInput(bHeld);
 }
 
 FNetworkPredictionData_Client* UPlaygroundMovement::GetPredictionData_Client() const

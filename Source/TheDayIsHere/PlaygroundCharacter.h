@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PlaygroundSurvivor.h"
 #include "GameFramework/Character.h"
 #include "PlaygroundCharacter.generated.h"
 
@@ -14,10 +15,14 @@ class THEDAYISHERE_API APlaygroundCharacter : public ACharacter
 public:
     APlaygroundCharacter(const FObjectInitializer& ObjectInitializer);
     bool IsDead() const { return ActiveDeath != 0; }
+    void TakeEnemyContactDamage();
     void Die();
     void RequestRespawn();
-    void RestoreSurvivor(FVector Location, FRotator View, bool bDead);
-    void ReturnToStart(const AActor& Start);
+    void RestoreSurvivor(FVector Location, FRotator View, bool bDead, FSurvivorStatus SavedStatus = {});
+    void ReturnToStart(const AActor& Start, bool bNewSurvivor = false);
+    const FSurvivorStatus& GetSurvivorStatus() const { return SurvivorStatus; }
+    bool CanSprint() const;
+    void ObserveSprintInput(bool bHeld);
 
     UFUNCTION(Server, Reliable)
     void ServerRespawn(uint32 ObservedDeath);
@@ -35,6 +40,35 @@ private:
     uint32 ActiveDeath = 0; // Zero while alive, otherwise the death shown to this player.
 
     uint32 DeathCount = 0;
+
+    UPROPERTY(Replicated)
+    FSurvivorStatus SurvivorStatus;
+
+    UPROPERTY(Replicated)
+    bool bSprintBlockedUntilRelease = false;
+
+    UPROPERTY(ReplicatedUsing=ApplyKnifeVisibility)
+    bool bKnifeEquipped = false;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> FirstPersonKnife;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> WorldKnife;
+
+    UFUNCTION()
+    void ApplyKnifeVisibility();
+    void UpdateEquippedSupply();
+    void SelectFirstSlot() { ServerSelectSlot(0); }
+    void SelectSecondSlot() { ServerSelectSlot(1); }
+    void SelectThirdSlot() { ServerSelectSlot(2); }
+    void UseSupply() { ServerUseSupply(); }
+
+    UFUNCTION(Server, Reliable)
+    void ServerSelectSlot(int32 Slot);
+
+    UFUNCTION(Server, Reliable)
+    void ServerUseSupply();
 
     UFUNCTION()
     void ApplyLifeState();

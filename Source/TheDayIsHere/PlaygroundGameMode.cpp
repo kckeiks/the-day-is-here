@@ -114,7 +114,7 @@ void APlaygroundPlayerController::PawnLeavingGame()
 
 static FSurvivorSave CaptureSurvivor(const APlaygroundCharacter& Pawn, const APlayerController& PC)
 {
-    return {Pawn.GetActorLocation(), PC.GetControlRotation(), Pawn.IsDead()};
+    return {Pawn.GetActorLocation(), PC.GetControlRotation(), Pawn.IsDead(), Pawn.GetSurvivorStatus()};
 }
 
 void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
@@ -178,7 +178,7 @@ bool APlaygroundGameMode::NewWorld(FString Name)
     ActiveWorld = FPlaygroundSave();
     ActiveWorld.OwnerId = GetGameInstance<UPlaygroundGameInstance>()->GetLocalProfile();
     ActiveWorld.Name = Name.Left(24);
-    ResetEncounter();
+    ResetEncounter(true);
     return true;
 }
 
@@ -199,7 +199,7 @@ bool APlaygroundGameMode::LoadWorld(FGuid Id)
     }
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         It->RestorePosition(Loaded.Zombies.FindChecked(It->GetEncounterId()));
-    Pawn->RestoreSurvivor(Location, SavedOwner.View, SavedOwner.bDead);
+    Pawn->RestoreSurvivor(Location, SavedOwner.View, SavedOwner.bDead, SavedOwner.Status);
     ActiveWorld = MoveTemp(Loaded);
     return true;
 }
@@ -224,12 +224,10 @@ void APlaygroundGameMode::RestartPlayer(AController* Player)
     }
     if (!PC->GetPawn()) return;
 
-    // FinishRestartPlayer normally sends only the upright pawn's rotation.
-    PC->SetControlRotation(Saved->View);
-    PC->ClientSetRotation(Saved->View, true);
+    auto* Pawn = CastChecked<APlaygroundCharacter>(PC->GetPawn());
+    Pawn->RestoreSurvivor(Pawn->GetActorLocation(), Saved->View, Saved->bDead, Saved->Status);
     UE_LOG(LogTemp, Display, TEXT("Guest return %s at %s view %s"), bClear ? TEXT("clear") : TEXT("fallback"),
         *PC->GetPawn()->GetActorLocation().ToString(), *Saved->View.ToString());
-    if (Saved->bDead) CastChecked<APlaygroundCharacter>(PC->GetPawn())->Die();
     ActiveWorld.Guests.Remove(Key);
 }
 
@@ -281,7 +279,7 @@ APlayerStart* APlaygroundGameMode::SafeStart(const TMap<int32, FVector>& Zombies
     return Best;
 }
 
-void APlaygroundGameMode::ResetEncounter()
+void APlaygroundGameMode::ResetEncounter(bool bNewWorld)
 {
     TArray<APlaygroundCharacter*> Players;
     for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -295,10 +293,9 @@ void APlaygroundGameMode::ResetEncounter()
     // Vacate both capsules first so even swapped starts are safe.
     for (auto* Player : Players) Player->SetActorEnableCollision(false);
     for (int32 I = 0; I < Players.Num(); ++I)
-        Players[I]->ReturnToStart(*ArenaStarts[I]);
+        Players[I]->ReturnToStart(*ArenaStarts[I], bNewWorld);
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         It->ResetEncounter();
-    ActiveWorld.Guests.Reset();
 }
 
 void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scale)

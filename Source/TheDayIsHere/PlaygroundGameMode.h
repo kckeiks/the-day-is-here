@@ -33,7 +33,7 @@ public:
         const FString& Options, const FUniqueNetIdRepl& Id, FString& Error) override;
     virtual void RestartPlayer(AController* Player) override;
     void Respawn(class APlaygroundCharacter& Player);
-    void ResetEncounter();
+    void ResetEncounter(bool bNewWorld = false);
     void RememberGuest(APlayerController* Guest);
 
     bool SaveWorld();

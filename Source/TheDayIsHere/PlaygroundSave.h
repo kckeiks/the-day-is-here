@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PlaygroundSurvivor.h"
 #include "PlaygroundSave.generated.h"
 
 USTRUCT()
@@ -10,13 +11,15 @@ struct FSurvivorSave
     UPROPERTY() FVector Location = FVector::ZeroVector;
     UPROPERTY() FRotator View = FRotator::ZeroRotator;
     UPROPERTY() bool bDead = false;
+    UPROPERTY() FSurvivorStatus Status;
 };
 
 USTRUCT()
 struct FPlaygroundSave
 {
     GENERATED_BODY()
-    UPROPERTY() int32 Schema = 1;
+    static constexpr int32 CurrentSchema = 2;
+    UPROPERTY() int32 Schema = CurrentSchema;
     UPROPERTY() FString Map = TEXT("/Engine/Maps/Entry");
     UPROPERTY() FGuid Id = FGuid::NewGuid();
     UPROPERTY() FString Name = TEXT("Playground");

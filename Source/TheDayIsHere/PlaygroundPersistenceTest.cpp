@@ -70,8 +70,17 @@ void APlaygroundGameState::RunPersistenceTest()
             if (Step == 1)
             {
                 if (!Other) return true;
-                Other->RestoreSurvivor(B, LookB, false);
-                if (!bDepart) Other->Die();
+                FSurvivorStatus Status;
+                Status.Health = 75;
+                Status.HealthRecoveryIn = 15.f;
+                Status.Stamina = 42.125f;
+                Status.Hunger = 11.25f;
+                Status.Thirst = 17.5f;
+                Status.SelectedSlot = 1;
+                Status.Consume();
+                Status.SelectedSlot = 2;
+                Status.Consume();
+                Other->RestoreSurvivor(B, LookB, !bDepart, Status);
                 ++Step;
                 return true;
             }
@@ -81,7 +90,11 @@ void APlaygroundGameState::RunPersistenceTest()
             HUD->NotifyHitBoxClick("Worlds");
             HUD->NotifyHitBoxClick("Save");
             FPlaygroundSave Saved;
-            if (Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner")) && Saved.Guests.Contains(TEXT("TestGuest")))
+            if (!Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner"))) return false;
+            const auto* Guest = Saved.Guests.Find(TEXT("TestGuest"));
+            if (Guest && Guest->Status.Health == (bDepart ? 75 : 0)
+                && Guest->Status.Slots[1] == EStarterSupply::Empty && Guest->Status.Slots[2] == EStarterSupply::Empty
+                && Saved.Owner.Status.Slots[1] == EStarterSupply::Food && Saved.Owner.Status.Slots[2] == EStarterSupply::Drink)
                 UE_LOG(LogTemp, Display, TEXT("Persistence saved PASS"));
             return false;
         }
@@ -113,12 +126,26 @@ void APlaygroundGameState::RunPersistenceTest()
             if (Host->IsDead() != bDepart || Guest->IsDead() == bDepart
                 || !Host->GetActorLocation().Equals(A, 4) || !Guest->GetActorLocation().Equals(B, 4)
                 || !PC->GetControlRotation().Equals(Server ? LookA : LookB, .5)) return true;
+            const auto& Status = Local->GetSurvivorStatus();
+            if (Server)
+            {
+                if (Status.Slots[1] != EStarterSupply::Food || Status.Slots[2] != EStarterSupply::Drink) return true;
+            }
+            else
+            {
+                if (Status.Health != (bDepart ? 75 : 0)
+                    || Status.Slots[1] != EStarterSupply::Empty || Status.Slots[2] != EStarterSupply::Empty) return true;
+                if (!bDepart && (Status.Stamina != 42.125f || Status.Hunger != 61.25f || Status.Thirst != 67.5f))
+                    return true;
+            }
             UE_LOG(LogTemp, Display, TEXT("Persistence restored PASS"));
             Step = 2;
         }
         if (Local->IsDead() && ++Delay == 7) Local->RequestRespawn();
         if (Host->IsDead() || Guest->IsDead()) return true;
         if (FVector::Dist2D((bDepart ? Host : Guest)->GetActorLocation(), bDepart ? A : B) < 100) return true;
+        if (!Server && (Local->GetSurvivorStatus().Slots[1] != EStarterSupply::Empty
+            || Local->GetSurvivorStatus().Slots[2] != EStarterSupply::Empty)) return true;
         Delay = 0;
         UE_LOG(LogTemp, Display, TEXT("Persistence respawn PASS"));
         Step = 3;

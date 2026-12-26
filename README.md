@@ -78,7 +78,7 @@ Open **Worlds** from the main menu or press **Esc** during play. Choose **New Wo
 
 To resume, open **Worlds** and select a save before choosing **Play Solo** or **Host Game**. The newest saves appear first. The six characters beside a name distinguish worlds with the same name. New and Load discard unsaved play and are available only in solo mode. A loaded death still requires **Respawn** or **R**.
 
-The host keeps the files in `TheDayIsHere/Saved/Worlds` under the packaged game. Keep the local profile in Saved/Config with them. Offline play and Steam hosting use the same owner profile. Returning Steam guests use their authenticated IDs. Save after a friend disconnects to keep their last state. The LAN shortcuts bypass the profile menu.
+The host keeps the files in `TheDayIsHere/Saved/Worlds/v2` under the packaged game. This prototype update starts with an empty world list. Previous files in `Saved/Worlds` are outside the current save directory. Keep the local profile in Saved/Config with them. Offline play and Steam hosting use the same owner profile. Returning Steam guests use their authenticated IDs. Save after a friend disconnects to keep their last state. The LAN shortcuts bypass the profile menu.
 
 For a packaged restart check run `Scripts\Test-Persistence.ps1 -Package <Windows folder>`. The script uses an isolated user directory and a synthetic LAN guest in unattended Development builds. Run `Automation RunTests Playground.Save` in the Development console for serialization tests.
 
@@ -118,6 +118,17 @@ For a quick editor test, select **Play > Advanced Settings**, set **Number of Pl
 5. Keep generated output, engine files, and credentials out of Git; track new Unreal binary assets using Git LFS.
 
 Ticket 01 is not complete until the clean checkout/package and both standalone launches have been verified.
+## Survivor playtest
+
+Use the same Windows development package for both players. Start a fresh world, then host through Steam so the guest has a persistent identity.
+
+1. Confirm both players see their own name, health and stamina, plus each other's name and life state. Have the guest disconnect and confirm their roster entry disappears.
+2. Let one enemy touch a survivor. Check for 75 health and hold contact for several seconds to check that it stays at 75. Break contact and re-enter to check for another 25-point hit. Have two enemies enter contact together and verify death on both screens. Respawn manually and check for 100 health.
+3. Take another hit and escape. Check for ten seconds without recovery, then one point per five seconds. A new hit restarts the recovery delay.
+4. Sprint while moving for five seconds. Keep holding Shift after the bar empties and verify walking continues as stamina returns. Check the one-second recovery delay, five-second refill and release-and-press requirement.
+5. On the guest, press **1** to equip the knife and **2** or **3** to stow it. Once the corresponding meter drops below full, press **E** with food or drink selected. Check for a gain of up to 50 and an empty slot. Confirm the host still has both supplies. Respawn and check that empty slots stay empty and meters refill.
+6. With the guest damaged, partially depleted, and missing supplies, have them disconnect. Save, quit, restart the host and load the world. Have the guest rejoin and compare the restored health, stamina, hunger, thirst, life state and inventory with their values at disconnect. Reload the same save again and repeat. Use the separate host HUD to check the guest's changes never affect the host's record.
+
 ## Reproduce from the remote
 
 After committing and pushing the intended source, close Unreal Editor and run this from ordinary PowerShell:

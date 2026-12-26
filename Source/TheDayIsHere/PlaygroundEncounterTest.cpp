@@ -14,7 +14,7 @@ void APlaygroundGameState::RunEncounterTest()
     enum class EStep { LateJoin, Wipe, Respawn, Alive, Repeat, Revive, Reset, Verify, Done };
     FTimerHandle Timer;
     World->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(World,
-        [World, Step = EStep::LateJoin, Wait = 0]() mutable
+        [World, Step = EStep::LateJoin, Wait = 0, ContactPass = 0, HittingGuest = false]() mutable
     {
         if (Step == EStep::Done) return;
         const bool Server = World->GetNetMode() == NM_ListenServer;
@@ -33,6 +33,31 @@ void APlaygroundGameState::RunEncounterTest()
         TArray<APlaygroundEnemy*> Enemies;
         for (TActorIterator<APlaygroundEnemy> It(World); It; ++It) Enemies.Add(*It);
         if (!Host || Enemies.Num() != 3) return;
+        // Place the real enemy bodies so contact entry is repeatable without relying on chase routes.
+        auto DriveContacts = [&](APlaygroundCharacter& Target)
+        {
+            const FVector Feet(Target.GetActorLocation().X, Target.GetActorLocation().Y, 0);
+            for (int32 Index = 0; Index < Enemies.Num(); ++Index)
+            {
+                auto* Enemy = Enemies[Index];
+                Enemy->SetActorTickEnabled(false);
+                const bool bTouch = ContactPass < 5 ? Index == 0 : ContactPass == 6;
+                const FVector Contact = Feet + FVector(60, 0, 0).RotateAngleAxis(Index * 120.f, FVector::UpVector);
+                Enemy->SetActorLocation(bTouch ? Contact : FVector(900, 100, 0));
+                Enemy->UpdateSurvivorContacts();
+            }
+            const int32 ExpectedHealth = ContactPass < 6 ? 75 : 0;
+            if (Target.GetSurvivorStatus().Health != ExpectedHealth)
+            {
+                UE_LOG(LogTemp, Error, TEXT("Encounter contact %d expected %d health, got %d"),
+                    ContactPass, ExpectedHealth, Target.GetSurvivorStatus().Health);
+                Step = EStep::Done;
+                return false;
+            }
+            if (++ContactPass < 7) return false;
+            ContactPass = 0;
+            return true;
+        };
         const bool Frozen = Local->GetCharacterMovement()->MovementMode == MOVE_None;
         const bool Wiped = Guest && Guest->IsDead() && Host->IsDead() && Frozen;
         const bool Alive = Guest && !Guest->IsDead() && !Host->IsDead() && !Frozen
@@ -45,6 +70,7 @@ void APlaygroundGameState::RunEncounterTest()
         switch (Step)
         {
         case EStep::LateJoin:
+            if (Server && !Host->IsDead() && !DriveContacts(*Host)) return;
             if (!Host->IsDead()) return;
             UE_LOG(LogTemp, Display, TEXT("Encounter host dead"));
             if (Server)
@@ -52,6 +78,7 @@ void APlaygroundGameState::RunEncounterTest()
             Step = EStep::Wipe;
             break;
         case EStep::Wipe:
+            if (Server && Guest && !Guest->IsDead() && !DriveContacts(*Guest)) return;
             if (!Wiped) return;
             UE_LOG(LogTemp, Display, TEXT("Encounter both dead"));
             // Make the same start the safest for both. The guest must avoid the host.
@@ -76,17 +103,22 @@ void APlaygroundGameState::RunEncounterTest()
             if (!Alive || PC->bShowMouseCursor || PC->bEnableClickEvents
                 || FVector::Dist2D(Host->GetActorLocation(), FVector(-1300,-1300,0)) > 5
                 || FVector::Dist2D(Guest->GetActorLocation(), FVector(-1300,1300,0)) > 5) return;
+            if (Local->GetSurvivorStatus().Health != 100) return;
             Press(EKeys::R); // A second request while alive must be harmless.
             UE_LOG(LogTemp, Display, TEXT("Encounter both respawned"));
             Wait = 0;
             Step = EStep::Repeat;
             break;
         case EStep::Repeat:
-            if (Server && ++Wait == 10)
+            if (Server)
             {
-                Enemies[0]->SetActorLocation(FVector(-1300,-800,0));
-                Enemies[1]->SetActorLocation(FVector(-1300,800,0));
-                for (auto* Enemy : Enemies) Enemy->SetActorTickEnabled(true);
+                if (++Wait < 10) return;
+                if (!HittingGuest)
+                {
+                    HittingGuest = DriveContacts(*Host);
+                    return;
+                }
+                if (Guest && !Guest->IsDead() && !DriveContacts(*Guest)) return;
             }
             if (!Wiped) return;
             UE_LOG(LogTemp, Display, TEXT("Encounter second deaths"));

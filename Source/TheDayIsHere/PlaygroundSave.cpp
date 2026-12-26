@@ -11,10 +11,11 @@ bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString&
 {
     FPlaygroundSave Data;
     if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Data, 0, 0, true)
-        || Data.Schema != 1 || Data.Map != TEXT("/Engine/Maps/Entry")
+        || Data.Schema != CurrentSchema || Data.Map != TEXT("/Engine/Maps/Entry")
         || !Expected.IsValid() || Data.Id != Expected || Data.Name.TrimStartAndEnd().IsEmpty()
         || Profile.IsEmpty() || Data.OwnerId != Profile) return false;
-    if (Data.Zombies.Num() != 3 || Data.Owner.View.ContainsNaN()) return false;
+    if (Data.Zombies.Num() != 3 || Data.Owner.View.ContainsNaN()
+        || !Data.Owner.Status.IsValidForLifeState(Data.Owner.bDead)) return false;
     for (int32 Idx = 0; Idx < 3; ++Idx)
     {
         const auto* Position = Data.Zombies.Find(Idx);
@@ -22,14 +23,20 @@ bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString&
             || FMath::Abs(Position->Y) > 1550 || Position->Z != 0) return false;
     }
     for (const auto& Guest : Data.Guests)
-        if (Guest.Key.IsEmpty() || Guest.Value.View.ContainsNaN()) return false;
+        if (Guest.Key.IsEmpty() || Guest.Value.View.ContainsNaN()
+            || !Guest.Value.Status.IsValidForLifeState(Guest.Value.bDead)) return false;
     *this = MoveTemp(Data);
     return true;
 }
 
+static FString WorldDirectory()
+{
+    return FPaths::ProjectSavedDir() / TEXT("Worlds") / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
+}
+
 static FString WorldPath(FGuid Id)
 {
-    return FPaths::ProjectSavedDir() / TEXT("Worlds") / (Id.ToString() + TEXT(".json"));
+    return WorldDirectory() / (Id.ToString() + TEXT(".json"));
 }
 
 bool FPlaygroundSave::Write() const
@@ -37,6 +44,7 @@ bool FPlaygroundSave::Write() const
     FString Json;
     const FString Path = WorldPath(Id);
     const FString Temp = Path + TEXT(".tmp");
+    IFileManager::Get().MakeDirectory(*WorldDirectory(), true);
     return !OwnerId.IsEmpty() && Encode(Json)
         && FFileHelper::SaveStringToFile(Json, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
         && IFileManager::Get().Move(*Path, *Temp);
@@ -51,9 +59,9 @@ bool FPlaygroundSave::Read(FGuid Expected, const FString& Profile)
 TArray<FGuid> FPlaygroundSave::List()
 {
     TArray<FString> Files;
-    IFileManager::Get().FindFiles(Files, *(FPaths::ProjectSavedDir() / TEXT("Worlds/*.json")), true, false);
-    Files.Sort([](const FString& A, const FString& B) {
-        const auto& Root = FPaths::ProjectSavedDir() / TEXT("Worlds");
+    const FString Root = WorldDirectory();
+    IFileManager::Get().FindFiles(Files, *(Root / TEXT("*.json")), true, false);
+    Files.Sort([&Root](const FString& A, const FString& B) {
         return IFileManager::Get().GetTimeStamp(*(Root / A)) > IFileManager::Get().GetTimeStamp(*(Root / B));
     });
     TArray<FGuid> Ids;

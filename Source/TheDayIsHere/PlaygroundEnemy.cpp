@@ -74,6 +74,7 @@ void APlaygroundEnemy::ResetEncounter()
 void APlaygroundEnemy::RestorePosition(FVector Position)
 {
     SnapToStart(Position, InitialTransform.Rotator());
+    ContactingSurvivors.Reset();
     Random.Reset();
     PreviousStop.Reset();
     Checked.Reset();
@@ -87,6 +88,30 @@ void APlaygroundEnemy::SnapToStart_Implementation(FVector Location, FRotator Rot
     LastPosition = Location;
     Body->SetRelativeLocation(FVector::ZeroVector);
     Stride = 0;
+}
+
+void APlaygroundEnemy::UpdateSurvivorContacts()
+{
+    if (!bDamageOnContact) return;
+    const FVector Here = GetActorLocation();
+    TSet<TWeakObjectPtr<APlaygroundCharacter>> CurrentContacts;
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* Player = It->IsValid() ? Cast<APlaygroundCharacter>(It->Get()->GetPawn()) : nullptr;
+        if (!IsValid(Player) || Player->IsDead()) continue;
+        // Enemy models have no physics. Use their 36 cm routing radius and 179 cm height.
+        const auto* Capsule = Player->GetCapsuleComponent();
+        const FVector Center = Player->GetActorLocation();
+        const double Half = Capsule->GetScaledCapsuleHalfHeight();
+        if (Center.Z - Half <= Here.Z + BodyHeight && Center.Z + Half >= Here.Z
+            && FVector::Dist2D(Here, Center) <= BodyRadius + Capsule->GetScaledCapsuleRadius())
+        {
+            const TWeakObjectPtr<APlaygroundCharacter> Contact(Player);
+            CurrentContacts.Add(Contact);
+            if (!ContactingSurvivors.Contains(Contact)) Player->TakeEnemyContactDamage();
+        }
+    }
+    ContactingSurvivors = MoveTemp(CurrentContacts);
 }
 
 void APlaygroundEnemy::Chase(float DeltaSeconds)
@@ -104,16 +129,6 @@ void APlaygroundEnemy::Chase(float DeltaSeconds)
     {
         auto* Player = It->IsValid() ? Cast<APlaygroundCharacter>(It->Get()->GetPawn()) : nullptr;
         if (!IsValid(Player) || Player->IsDead()) continue;
-        // Enemy models have no physics. Use their 36 cm routing radius and 179 cm height.
-        const auto* Capsule = Player->GetCapsuleComponent();
-        const FVector Center = Player->GetActorLocation();
-        const double Half = Capsule->GetScaledCapsuleHalfHeight();
-        if (bLethalContact && Center.Z - Half <= Here.Z + BodyHeight && Center.Z + Half >= Here.Z
-            && FVector::Dist2D(Here, Center) <= BodyRadius + Capsule->GetScaledCapsuleRadius())
-        {
-            Player->Die();
-            continue;
-        }
         if (Player == WitnessedPawn.Get()) TrailValid = true;
         const double Distance = FVector::DistSquared(Here + FVector(0,0,96), Player->GetActorLocation());
         // Trace from the visor to first-person eye height. Low steps don't hide a player.
@@ -162,7 +177,11 @@ void APlaygroundEnemy::Chase(float DeltaSeconds)
 void APlaygroundEnemy::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (HasAuthority()) Chase(DeltaSeconds);
+    if (HasAuthority())
+    {
+        UpdateSurvivorContacts();
+        Chase(DeltaSeconds);
+    }
     if (GetNetMode() == NM_DedicatedServer) return;
 
     // Only the model interpolates on guests. The root follows replicated movement.
