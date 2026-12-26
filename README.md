@@ -35,6 +35,12 @@ For an existing checkout use `git pull` and `git lfs pull`. Unreal binary assets
 
 Group new artwork by feature under `Content/`. To update the title screen, replace `PortlandTitle.png` and rebuild. The HUD loads this PNG directly, and `TheDayIsHere.Build.cs` includes it in the package.
 
+## Build locations
+
+Build and test from this checkout. Keep all project builds, extracted packages, ZIPs and temporary verification checkouts inside the project directory. Do not create build folders or working copies elsewhere on the drive.
+
+Use `Artifacts/` for packages and clean checkout verification. Leave Unreal's generated files in `Binaries/`, `Intermediate/`, `Saved/` and `DerivedDataCache/`. Git ignores these directories. Keep source changes and artwork in the main checkout so deleting a build cannot remove work.
+
 ## Build and open in Unreal
 
 From the repository root, adjust the engine path for your machine:
@@ -110,7 +116,7 @@ After committing and pushing the intended source, close Unreal Editor and run th
 powershell -ExecutionPolicy Bypass -File .\Scripts\Verify-CleanCheckout.ps1 -EngineRoot F:\UE_5.9
 ```
 
-The script clones the authenticated remote into a new ignored Artifacts directory, checks out the exact current source commit, pulls and validates Git LFS objects, checks that the worktree is clean, and runs the normal Windows packaging script. Use -Destination with a new directory on another SSD if needed. Share only the packaged archive, not the source checkout or Git credentials.
+The script clones the authenticated remote into a new ignored Artifacts directory, checks out the exact current source commit, pulls and validates Git LFS objects, checks that the worktree is clean, and runs the normal Windows packaging script. If you specify `-Destination`, use a new directory under this project's `Artifacts/`. Share only the packaged archive, not the source checkout or Git credentials.
 
 ## Mantle prototype
 

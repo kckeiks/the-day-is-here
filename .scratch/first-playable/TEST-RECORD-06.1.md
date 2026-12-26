@@ -13,7 +13,10 @@ The second multiplayer run in `Saved/Chase-20261224-021642` passed with both log
 Run these commands from the project root with the 06.1-v3 Windows folder.
 
 ```powershell
-$package = 'F:\TheDayIsHere-Builds\06.1-v3-20261224-021256\Windows'
+$package = Join-Path $PWD 'Artifacts\TheDayIsHere-06.1-v3-Win64'
+if (!(Test-Path -LiteralPath $package)) {
+    Expand-Archive -LiteralPath '.\Artifacts\TheDayIsHere-06.1-v3-Win64.zip' -DestinationPath $package
+}
 powershell -ExecutionPolicy Bypass -File .\Scripts\Test-Chase.ps1 -Package $package
 powershell -ExecutionPolicy Bypass -File .\Scripts\Test-Chase.ps1 -Package $package -EmulateNetwork
 ```
