@@ -1,0 +1,1 @@
+- Stamina regens too quickly.
