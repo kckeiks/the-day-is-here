@@ -99,6 +99,21 @@ private:
 
     void InitializePlayerMesh();
     void UpdatePlayerBodyVisibility();
+    void UpdatePlayerAnimation();
+
+    UPROPERTY(Config)
+    TSoftClassPtr<AActor> PlayerVisualClass;
+
+    UPROPERTY()
+    TObjectPtr<class UChildActorComponent> PlayerVisual;
+
+    UPROPERTY()
+    TObjectPtr<USkeletalMeshComponent> VisualBody;
+
+    UPROPERTY()
+    TArray<TObjectPtr<class UAnimSequence>> MovementLoops;
+
+    int32 ActiveLoop = INDEX_NONE;
 
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
@@ -108,6 +123,11 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category="Camera")
     TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+    UPROPERTY()
+    TObjectPtr<UCameraComponent> FollowCamera;
+
+    void ToggleView();
 
     // Height is measured from the player's feet, in centimeters.
     UPROPERTY(EditDefaultsOnly, Category="Movement|Mantle", meta=(ClampMin="50.0"))

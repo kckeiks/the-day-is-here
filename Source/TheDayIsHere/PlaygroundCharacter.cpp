@@ -5,6 +5,8 @@
 #include "PlaygroundGameInstance.h"
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -12,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
@@ -46,6 +49,15 @@ APlaygroundCharacter::APlaygroundCharacter(const FObjectInitializer& ObjectIniti
     FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
     FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
     FirstPersonCamera->bUsePawnControlRotation = true;
+    auto* Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+    Boom->SetupAttachment(GetCapsuleComponent());
+    Boom->SetRelativeLocation(FVector(0, 0, 58));
+    Boom->TargetArmLength = 285.f;
+    Boom->SocketOffset = FVector(0, 55, 25);
+    Boom->bUsePawnControlRotation = true;
+    FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+    FollowCamera->SetupAttachment(Boom, USpringArmComponent::SocketName);
+    FollowCamera->SetAutoActivate(false);
 
     // Attach to the smoothed character mesh. Only the capsule handles collision.
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -101,6 +113,7 @@ void APlaygroundCharacter::BeginPlay()
 {
     Super::BeginPlay();
     InitializePlayerMesh();
+    if (VisualBody) ToggleView();
     if (HasAuthority())
     {
         // Reuse vacated colors without changing anyone else's identity.
@@ -123,7 +136,45 @@ void APlaygroundCharacter::BeginPlay()
 
 void APlaygroundCharacter::InitializePlayerMesh()
 {
-    if (GetNetMode() == NM_DedicatedServer || PlayerSkeletalMesh.IsNull()) return;
+    if (GetNetMode() == NM_DedicatedServer) return;
+    if (UClass* VisualClass = PlayerVisualClass.LoadSynchronous())
+    {
+        PlayerVisual = NewObject<UChildActorComponent>(this);
+        PlayerVisual->SetupAttachment(GetMesh());
+        PlayerVisual->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+        PlayerVisual->SetRelativeRotation(PlayerMeshRotation);
+        PlayerVisual->SetChildActorClass(VisualClass);
+        PlayerVisual->RegisterComponent();
+        if (AActor* Visual = PlayerVisual->GetChildActor())
+        {
+            Visual->SetActorEnableCollision(false);
+            Visual->SetOwner(this);
+            TInlineComponentArray<USkeletalMeshComponent*> Meshes(Visual);
+            for (USkeletalMeshComponent* Part : Meshes)
+            {
+                if (Part->GetFName() == TEXT("Body") && Part->GetSkeletalMeshAsset())
+                    VisualBody = Part;
+            }
+        }
+        if (VisualBody)
+        {
+            for (const TCHAR* Clip : {TEXT("Stand_Idle_Loop"), TEXT("Walk_Loop_F"), TEXT("Run_Loop_F")})
+            {
+                const FString Path = FString(TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_")) + Clip;
+                MovementLoops.Add(LoadObject<UAnimSequence>(nullptr, *Path));
+            }
+            UpdatePlayerAnimation();
+            const FName Grip = VisualBody->DoesSocketExist(PlayerKnifeSocket) ? PlayerKnifeSocket : FName(TEXT("hand_r"));
+            WorldKnife->AttachToComponent(VisualBody, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Grip);
+            UpdatePlayerBodyVisibility();
+            ApplyKnifeVisibility();
+            UE_LOG(LogTemp, Display, TEXT("Player visual ready: %s"), *VisualClass->GetName());
+            return;
+        }
+        PlayerVisual->DestroyComponent();
+        PlayerVisual = nullptr;
+    }
+    if (PlayerSkeletalMesh.IsNull()) return;
     USkeletalMesh* Asset = PlayerSkeletalMesh.LoadSynchronous();
     if (!Asset) return;
 
@@ -144,6 +195,18 @@ void APlaygroundCharacter::InitializePlayerMesh()
         WorldKnife->SetRelativeTransform(KnifeOffset.GetRelativeTransform(BodyMesh->GetRelativeTransform()));
 
     UpdatePlayerBodyVisibility();
+}
+
+void APlaygroundCharacter::UpdatePlayerAnimation()
+{
+    if (!VisualBody || IsDead()) return;
+    const double Speed = GetVelocity().Size2D();
+    const int32 Loop = Speed < 5 ? 0 : Speed < 350 ? 1 : 2;
+    if (Loop != ActiveLoop && MovementLoops[Loop])
+    {
+        VisualBody->PlayAnimation(MovementLoops[Loop], true);
+        ActiveLoop = Loop;
+    }
 }
 
 FLinearColor APlaygroundCharacter::GetPlayerColor() const
@@ -214,7 +277,14 @@ void APlaygroundCharacter::ApplyLifeState()
 void APlaygroundCharacter::UpdatePlayerBodyVisibility()
 {
     const bool bShowBody = !IsDead();
-    const bool bShowCubes = bShowBody && !GetMesh()->GetSkeletalMeshAsset();
+    const bool bShowCubes = bShowBody && !VisualBody && !GetMesh()->GetSkeletalMeshAsset();
+    if (VisualBody)
+    {
+        AActor* Visual = PlayerVisual->GetChildActor();
+        Visual->SetActorHiddenInGame(!bShowBody);
+        TInlineComponentArray<UPrimitiveComponent*> Parts(Visual);
+        for (UPrimitiveComponent* Part : Parts) Part->SetOwnerNoSee(!FollowCamera->IsActive());
+    }
     GetMesh()->SetVisibility(bShowBody);
     for (const auto& Part : BodyParts) Part->SetVisibility(bShowCubes);
     for (const auto& Part : LimbParts) Part->SetVisibility(bShowCubes);
@@ -273,6 +343,7 @@ void APlaygroundCharacter::ClientReturnToStart_Implementation(FVector Location, 
 void APlaygroundCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    UpdatePlayerAnimation();
     if (!HasAuthority() || !Controller || IsDead()) return;
     if (bIsMantling) UpdateMantle(DeltaSeconds);
 
@@ -286,9 +357,21 @@ void APlaygroundCharacter::Tick(float DeltaSeconds)
     }
 }
 
+void APlaygroundCharacter::ToggleView()
+{
+    if (!VisualBody) return;
+    const bool bFollow = !FollowCamera->IsActive();
+    FirstPersonCamera->SetActive(!bFollow);
+    FollowCamera->SetActive(bFollow);
+    WorldKnife->SetOwnerNoSee(!bFollow);
+    UpdatePlayerBodyVisibility();
+    ApplyKnifeVisibility();
+}
+
 void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &ThisClass::ToggleView);
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
     if (Game && Game->IsSteamPlay())
     {
@@ -369,7 +452,7 @@ void APlaygroundCharacter::UpdateEquippedSupply()
 void APlaygroundCharacter::ApplyKnifeVisibility()
 {
     const bool bShow = bKnifeEquipped && !IsDead();
-    FirstPersonKnife->SetVisibility(bShow);
+    FirstPersonKnife->SetVisibility(bShow && !FollowCamera->IsActive());
     WorldKnife->SetVisibility(bShow);
 }
 

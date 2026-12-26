@@ -1,6 +1,6 @@
 # The Day Is Here
 
-Windows-first Unreal C++ co-op survival prototype. Play the first-person arena solo, over LAN or with a Steam friend in the development build.
+Windows-first Unreal C++ co-op survival prototype. Play the arena solo, over LAN or with a Steam friend in the development build.
 
 ## Pinned development environment
 
@@ -37,7 +37,15 @@ Group new artwork by feature under `Content/`. To update the title screen, repla
 
 ## Survivor mesh
 
-Use [Ned's outfit reference](Art/Characters/Ned/OutfitReference.png) to build the rigged character. Import the Skeletal Mesh, textures, and Animation Blueprint under `Content/Characters/Ned`. Place the mesh origin at the soles and author a `KnifeGrip` socket on the right hand.
+Ned's editable MetaHuman draft is in `/Game/Characters/Ned/MHC_Ned`. Install MetaHuman Creator Core Data for Unreal 5.9 through the Epic Games Launcher, then open the asset in the Content Browser. The project enables MetaHuman Creator for editor builds. Compare the face and body with the [front and back reference](Art/Characters/Ned/OutfitReference.png) before fitting the outfit.
+
+The draft uses a provisional height of 178 cm, a joints-only face rig, 2K source textures and the default garment. The jacket, cargo pants, boots and backpack still need fitting. Creator locks sculpting while the rig is present. Duplicate the asset before removing the rig to edit the shape.
+
+The player loads Ned's assembled Blueprint from `PlayerVisualClass` in `Config/DefaultGame.ini`. Choose **Play Solo** to start in third person. Press **V** to switch between third and first person. Ned uses idle, forward walk and forward run loops.
+
+### Single-mesh player setup
+
+To use a single mesh instead, remove the `PlayerVisualClass` setting. Import the Skeletal Mesh, textures, and Animation Blueprint under `Content/Characters/Ned`. Place the mesh origin at the soles and author a `KnifeGrip` socket on the right hand.
 
 When the assets are ready, add their object paths to `Config/DefaultGame.ini`. For example:
 
