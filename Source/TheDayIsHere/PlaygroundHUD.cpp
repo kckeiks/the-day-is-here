@@ -250,6 +250,23 @@ void APlaygroundHUD::ToggleMenu()
     else SetMenu(!bMenu);
 }
 
+void APlaygroundHUD::RefreshWorlds(UPlaygroundGameInstance* Game)
+{
+    FirstSlot = 0;
+    Slots.Reset();
+    Labels.Reset();
+    if (Game->IsIdle() && GetNetMode() == NM_Standalone)
+    {
+        Slots = FPlaygroundSave::List();
+        for (const auto& Id : Slots)
+        {
+            FPlaygroundSave Record;
+            Labels.Add(Record.Read(Id, Game->GetLocalProfile())
+                ? Record.Name.Left(24) + TEXT("  /  ") + Id.ToString().Left(6) : TEXT("Unreadable or incompatible world"));
+        }
+    }
+}
+
 void APlaygroundHUD::NotifyHitBoxClick(FName Key)
 {
     if (!bMenu)
@@ -264,22 +281,17 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     if (Key == "Worlds" && Mode)
     {
         Page = EPage::Worlds;
-        FirstSlot = 0;
-        Slots.Reset();
-        Labels.Reset();
-        if (Game->IsIdle() && GetNetMode() == NM_Standalone)
-        {
-            Slots = FPlaygroundSave::List();
-            for (const auto& Id : Slots)
-            {
-                FPlaygroundSave Record;
-                Labels.Add(Record.Read(Id, Game->GetLocalProfile())
-                    ? Record.Name.Left(24) + TEXT("  /  ") + Id.ToString().Left(6) : TEXT("Unreadable or incompatible world"));
-            }
-        }
+        RefreshWorlds(Game);
     }
     else if (Key == "Save" && Mode)
-        WorldStatus = Mode->SaveWorld() ? TEXT("Saved ") + Mode->CurrentWorld().Name : TEXT("Save failed. Check disk space and permissions.");
+    {
+        if (Mode->SaveWorld())
+        {
+            WorldStatus = TEXT("Saved ") + Mode->CurrentWorld().Name;
+            RefreshWorlds(Game);
+        }
+        else WorldStatus = TEXT("Save failed. Check disk space and permissions.");
+    }
     else if (Key == "New")
     {
         Page = EPage::Name;

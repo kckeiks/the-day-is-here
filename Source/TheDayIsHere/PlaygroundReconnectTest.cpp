@@ -46,12 +46,20 @@ static FAutoConsoleCommandWithWorld ReconnectCheck(TEXT("Playground.TestReconnec
         if (Step == 2)
             Passed &= Guest->GetPawn()->GetActorLocation().Equals(Spot, 3)
                 && Guest->GetControlRotation().Equals(View, .5);
-        if (Step == 3) Passed &= Owner->TeleportTo(Spot, FRotator::ZeroRotator);
+        if (Step == 3)
+        {
+            Passed &= Owner->TeleportTo(Spot, FRotator::ZeroRotator);
+            // The saved capsule and both normal starts are unsafe.
+            for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
+                if (It->GetEncounterId() < 2)
+                    It->SetActorLocation(FVector(-1000 + 600 * It->GetEncounterId(), 0, 0));
+        }
         if (Step == 4)
         {
             const FVector Here = Guest->GetPawn()->GetActorLocation();
-            Passed &= FVector::Dist2D(Here, Spot) > 100 && FMath::Abs(Here.Y) < 1
-                && (FMath::Abs(Here.X + 400) < 1 || FMath::Abs(Here.X + 1000) < 1);
+            Passed &= FVector::Dist2D(Here, Spot) > 100 && FMath::Abs(FMath::Abs(Here.X) - 1300) < 1;
+            for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
+                Passed &= FVector::Dist2D(Here, It->GetActorLocation()) > 300;
         }
         UE_LOG(LogTemp, Display, TEXT("Reconnect check %d: %s pawns=%d"), Step, Passed ? TEXT("PASS") : TEXT("FAIL"), Pawns);
         return Passed && ++Step < 6;

@@ -28,7 +28,7 @@ foreach ($case in 'Connected','Departed') {
             if (!(Select-String -Path $hostLog -Pattern 'Persistence saved PASS' -Quiet)) { throw "$case save failed" }
         } else {
             foreach ($log in $hostLog,$guestLog) {
-                foreach ($step in 'restored','respawn') {
+                foreach ($step in 'restored','respawn','pursuit') {
                     if (!(Select-String -Path $log -Pattern "Persistence $step PASS" -Quiet)) { throw "$step failed in $log" }
                 }
             }

@@ -112,13 +112,18 @@ void APlaygroundPlayerController::PawnLeavingGame()
     Super::PawnLeavingGame();
 }
 
+static FSurvivorSave CaptureSurvivor(const APlaygroundCharacter& Pawn, const APlayerController& PC)
+{
+    return {Pawn.GetActorLocation(), PC.GetControlRotation(), Pawn.IsDead()};
+}
+
 void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
 {
     const FString Key = GuestKey(Guest);
     if (Key.IsEmpty() || !IsValid(Guest->GetPawn())) return;
     const auto* Pawn = Cast<APlaygroundCharacter>(Guest->GetPawn());
     if (!Pawn) return;
-    const FSurvivorSave State{Pawn->GetActorLocation(), Guest->GetControlRotation(), Pawn->IsDead()};
+    const auto State = CaptureSurvivor(*Pawn, *Guest);
     ActiveWorld.Guests.Add(Key, State);
     UE_LOG(LogTemp, Display, TEXT("Guest left at %s view %s"), *State.Location.ToString(), *State.View.ToString());
 }
@@ -132,6 +137,14 @@ bool APlaygroundGameMode::CanSpawnAt(const FVector& Location, const AActor* Igno
             Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape(), FCollisionQueryParams(NAME_None, false, Ignore));
 }
 
+TMap<int32, FVector> APlaygroundGameMode::ZombiePositions() const
+{
+    TMap<int32, FVector> Positions;
+    for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+        Positions.Add(It->GetEncounterId(), It->GetActorLocation());
+    return Positions;
+}
+
 bool APlaygroundGameMode::SaveWorld()
 {
     FPlaygroundSave Snapshot = ActiveWorld;
@@ -141,7 +154,7 @@ bool APlaygroundGameMode::SaveWorld()
         auto* PC = It->Get();
         const auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
         if (!Pawn) return false;
-        const FSurvivorSave State{Pawn->GetActorLocation(), PC->GetControlRotation(), Pawn->IsDead()};
+        const auto State = CaptureSurvivor(*Pawn, *PC);
         if (PC->IsLocalPlayerController())
         {
             Snapshot.Owner = State;
@@ -154,9 +167,7 @@ bool APlaygroundGameMode::SaveWorld()
             Snapshot.Guests.Add(Key, State);
         }
     }
-    Snapshot.Zombies.Reset();
-    for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
-        Snapshot.Zombies.Add(It->GetEncounterId(), It->GetActorLocation());
+    Snapshot.Zombies = ZombiePositions();
     return bOwner && Snapshot.Zombies.Num() == 3 && Snapshot.Write();
 }
 
@@ -182,15 +193,7 @@ bool APlaygroundGameMode::LoadWorld(FGuid Id)
     FVector Location = SavedOwner.Location;
     if (!CanSpawnAt(Location, Pawn))
     {
-        APlayerStart* Safe = nullptr;
-        for (APlayerStart* Start : ArenaStarts)
-        {
-            if (!CanSpawnAt(Start->GetActorLocation(), Pawn)) continue;
-            bool bClear = true;
-            for (const auto& Zombie : Loaded.Zombies)
-                if (FVector::Dist2D(Start->GetActorLocation(), Zombie.Value) <= 300) bClear = false;
-            if (bClear) { Safe = Start; break; }
-        }
+        auto* Safe = SafeStart(Loaded.Zombies, Pawn);
         if (!Safe) return false;
         Location = Safe->GetActorLocation();
     }
@@ -215,7 +218,10 @@ void APlaygroundGameMode::RestartPlayer(AController* Player)
     const bool bClear = CanSpawnAt(Saved->Location);
     if (bClear)
         RestartPlayerAtTransform(PC, FTransform(FRotator(0, Saved->View.Yaw, 0), Saved->Location));
-    if (!PC->GetPawn()) Super::RestartPlayer(PC);
+    if (!PC->GetPawn())
+    {
+        if (auto* Start = SafeStart(ZombiePositions())) RestartPlayerAtPlayerStart(PC, Start);
+    }
     if (!PC->GetPawn()) return;
 
     // FinishRestartPlayer normally sends only the upright pawn's rotation.
@@ -253,21 +259,26 @@ AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Playe
 void APlaygroundGameMode::Respawn(APlaygroundCharacter& Player)
 {
     if (!Player.IsDead()) return;
+    if (auto* Start = SafeStart(ZombiePositions())) Player.ReturnToStart(*Start);
+}
+
+APlayerStart* APlaygroundGameMode::SafeStart(const TMap<int32, FVector>& Zombies, const AActor* Ignore) const
+{
     APlayerStart* Best = nullptr;
     double Clearance = 300;
     for (APlayerStart* Start : ArenaStarts)
     {
-        if (!IsValid(Start) || !CanSpawnAt(Start->GetActorLocation())) continue;
+        if (!IsValid(Start) || !CanSpawnAt(Start->GetActorLocation(), Ignore)) continue;
         double Distance = TNumericLimits<double>::Max();
-        for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
-            Distance = FMath::Min(Distance, FVector::Dist2D(Start->GetActorLocation(), It->GetActorLocation()));
+        for (const auto& Zombie : Zombies)
+            Distance = FMath::Min(Distance, FVector::Dist2D(Start->GetActorLocation(), Zombie.Value));
         if (Distance > Clearance)
         {
             Best = Start;
             Clearance = Distance;
         }
     }
-    if (Best) Player.ReturnToStart(*Best);
+    return Best;
 }
 
 void APlaygroundGameMode::ResetEncounter()

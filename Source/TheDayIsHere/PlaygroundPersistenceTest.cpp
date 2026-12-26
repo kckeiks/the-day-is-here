@@ -86,6 +86,19 @@ void APlaygroundGameState::RunPersistenceTest()
             return false;
         }
         if (!Other) return true;
+        if (Step == 3)
+        {
+            // Give the guest time to observe the respawn before resuming pursuit.
+            if (Server && ++Delay == 4)
+                for (TActorIterator<APlaygroundEnemy> It(World); It; ++It) It->SetActorTickEnabled(true);
+            for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
+            {
+                if (It->GetActorLocation().X > 1000) continue;
+                UE_LOG(LogTemp, Display, TEXT("Persistence pursuit PASS"));
+                return false;
+            }
+            return true;
+        }
         int32 Count = 0;
         for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
         {
@@ -106,8 +119,10 @@ void APlaygroundGameState::RunPersistenceTest()
         if (Local->IsDead() && ++Delay == 7) Local->RequestRespawn();
         if (Host->IsDead() || Guest->IsDead()) return true;
         if (FVector::Dist2D((bDepart ? Host : Guest)->GetActorLocation(), bDepart ? A : B) < 100) return true;
+        Delay = 0;
         UE_LOG(LogTemp, Display, TEXT("Persistence respawn PASS"));
-        return false;
+        Step = 3;
+        return true;
     }), .15f);
 }
 #endif

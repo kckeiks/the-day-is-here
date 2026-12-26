@@ -43,6 +43,8 @@ public:
 
 private:
     FPlaygroundSave ActiveWorld;
+    TMap<int32, FVector> ZombiePositions() const;
+    APlayerStart* SafeStart(const TMap<int32, FVector>& Zombies, const AActor* Ignore = nullptr) const;
     FString GuestKey(const APlayerController* Player) const;
     bool CanSpawnAt(const FVector& Location, const AActor* Ignore = nullptr) const;
 
