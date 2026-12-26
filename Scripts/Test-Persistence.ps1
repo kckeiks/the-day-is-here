@@ -24,9 +24,14 @@ foreach ($case in 'Connected','Departed') {
         $client = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList (
             "127.0.0.1:$Port $common $guestFlags -seconds=$guestSeconds -abslog=`"$guestLog`"")
         if (!$client.WaitForExit(60000) -or $client.ExitCode -ne 0) { throw "Guest failed" }
-        if (!$server.WaitForExit(60000) -or $server.ExitCode -ne 0) { throw "Host failed" }
+        $exitSave = $case -eq 'Connected' -and $phase -eq 'Save'
+        $hostTimeout = if ($exitSave) { 10000 } else { 60000 }
+        if (!$server.WaitForExit($hostTimeout) -or $server.ExitCode -ne 0) { throw "Host failed to exit" }
         if ($phase -eq 'Save') {
             if (!(Select-String -Path $hostLog -Pattern 'Persistence saved PASS' -Quiet)) { throw "$case save failed" }
+            if ($exitSave -and !(Select-String -Path $hostLog -Pattern 'Persistence exit recovery PASS' -Quiet)) {
+                throw 'The failed window close did not preserve the manual save and return to the menu'
+            }
         } else {
             foreach ($log in $hostLog,$guestLog) {
                 foreach ($step in 'restored','respawn','pursuit') {

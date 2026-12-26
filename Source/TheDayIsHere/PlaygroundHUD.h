@@ -20,7 +20,14 @@ public:
     void ToggleMenu();
 
 private:
-    enum class EPage { Home, Friends, Settings, Worlds, Name };
+    enum class EPage { Home, Friends, Settings, Worlds, Name, SaveFailed };
+    enum class EExitAction { Quit, StopHosting };
+    EExitAction PendingExit = EExitAction::Quit;
+    bool bQuitApproved = false;
+    bool bWorldSelected = false;
+    bool HandleWindowClose();
+    bool SaveBeforeExit(EExitAction Action);
+    void FinishExit(EExitAction Action);
     EPage Page = EPage::Home;
     void RefreshWorlds(class UPlaygroundGameInstance* Game);
     void TypeName(FKey Key);

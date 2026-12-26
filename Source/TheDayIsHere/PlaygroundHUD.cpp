@@ -9,6 +9,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
@@ -27,6 +28,19 @@ namespace
     {
         const FString Name = Player.GetPlayerName();
         return Name.IsEmpty() ? FString::Printf(TEXT("Player %d"), Player.GetPlayerId()) : Name;
+    }
+
+    const TCHAR* WorldLoadError(EWorldLoadResult Result)
+    {
+        switch (Result)
+        {
+        case EWorldLoadResult::Missing: return TEXT("Save file is missing");
+        case EWorldLoadResult::Unreadable: return TEXT("Save file cannot be read");
+        case EWorldLoadResult::Corrupt: return TEXT("Save file is damaged");
+        case EWorldLoadResult::Incompatible: return TEXT("Incompatible save version");
+        case EWorldLoadResult::WrongProfile: return TEXT("Save belongs to another profile");
+        default: return TEXT("World cannot be loaded here");
+        }
     }
 
     const TCHAR* SupplyName(EStarterSupply Supply)
@@ -255,6 +269,9 @@ void APlaygroundHUD::BeginPlay()
 #endif
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
     if (!Game || Game->GetLocalProfile().IsEmpty()) return;
+    if (!GIsEditor)
+        if (auto* Viewport = Game->GetGameViewportClient())
+            Viewport->OnWindowCloseRequested().BindUObject(this, &ThisClass::HandleWindowClose);
     auto* PC = GetOwningPlayerController();
     EnableInput(PC);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::ToggleMenu).bExecuteWhenPaused = true;
@@ -309,8 +326,48 @@ void APlaygroundHUD::TypeName(FKey Key)
 
 void APlaygroundHUD::ToggleMenu()
 {
-    if (bMenu && Page != EPage::Home) Page = EPage::Home;
+    if (bMenu && Page != EPage::Home)
+    {
+        if (Page == EPage::SaveFailed) WorldStatus.Reset();
+        Page = EPage::Home;
+    }
     else SetMenu(!bMenu);
+}
+
+bool APlaygroundHUD::HandleWindowClose()
+{
+    if (bQuitApproved) return true;
+    bQuitApproved = SaveBeforeExit(EExitAction::Quit);
+    return bQuitApproved;
+}
+
+bool APlaygroundHUD::SaveBeforeExit(EExitAction Action)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>();
+    if (!Mode || Mode->CurrentWorld().OwnerId.IsEmpty()) return true;
+    if (!bStarted && !bWorldSelected && GetNetMode() == NM_Standalone
+        && !GetGameInstance<UPlaygroundGameInstance>()->IsHosting()) return true;
+    if (Mode->SaveWorld()) return true;
+
+    PendingExit = Action;
+    SetMenu(true);
+    Page = EPage::SaveFailed;
+    WorldStatus = TEXT("Save failed. Check disk space and permissions, then retry.");
+    UE_LOG(LogTemp, Warning, TEXT("Save on exit failed for world %s"), *Mode->CurrentWorld().Id.ToString());
+    return false;
+}
+
+void APlaygroundHUD::FinishExit(EExitAction Action)
+{
+    if (Action == EExitAction::Quit)
+    {
+        bQuitApproved = true;
+        UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
+        return;
+    }
+    GetGameInstance<UPlaygroundGameInstance>()->LeaveSteam();
+    WorldStatus.Reset();
+    SetMenu(false);
 }
 
 void APlaygroundHUD::RefreshWorlds(UPlaygroundGameInstance* Game)
@@ -324,8 +381,9 @@ void APlaygroundHUD::RefreshWorlds(UPlaygroundGameInstance* Game)
         for (const auto& Id : Slots)
         {
             FPlaygroundSave Record;
-            Labels.Add(Record.Read(Id, Game->GetLocalProfile())
-                ? Record.Name.Left(24) + TEXT("  /  ") + Id.ToString().Left(6) : TEXT("Unreadable or incompatible world"));
+            const EWorldLoadResult Result = Record.Read(Id, Game->GetLocalProfile());
+            Labels.Add((Result == EWorldLoadResult::Loaded ? Record.Name.Left(24) : FString(WorldLoadError(Result)))
+                + TEXT("  /  ") + Id.ToString().Left(6));
         }
     }
 }
@@ -341,6 +399,13 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     }
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
     auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>();
+    if (Page == EPage::SaveFailed)
+    {
+        if (Key == "RetryExit" && SaveBeforeExit(PendingExit)) FinishExit(PendingExit);
+        else if (Key == "DiscardExit") FinishExit(PendingExit);
+        else if (Key == "CancelExit") ToggleMenu();
+        return;
+    }
     if (Key == "Worlds" && Mode)
     {
         Page = EPage::Worlds;
@@ -350,6 +415,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     {
         if (Mode->SaveWorld())
         {
+            bWorldSelected = true;
             WorldStatus = TEXT("Saved ") + Mode->CurrentWorld().Name;
             RefreshWorlds(Game);
         }
@@ -364,7 +430,8 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     {
         if (Mode->NewWorld(WorldName))
         {
-            WorldStatus = TEXT("Created ") + Mode->CurrentWorld().Name + TEXT(". Use Save World to keep it.");
+            bWorldSelected = true;
+            WorldStatus = TEXT("Created ") + Mode->CurrentWorld().Name;
             Page = EPage::Worlds;
         }
     }
@@ -373,21 +440,27 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     else if (Page == EPage::Worlds && Mode && Key.ToString().StartsWith(TEXT("Load_")))
     {
         const int32 Index = FCString::Atoi(*Key.ToString().RightChop(5));
-        if (Slots.IsValidIndex(Index) && Mode->LoadWorld(Slots[Index]))
+        const EWorldLoadResult Result = Slots.IsValidIndex(Index)
+            ? Mode->LoadWorld(Slots[Index]) : EWorldLoadResult::Missing;
+        if (Result == EWorldLoadResult::Loaded)
         {
+            bWorldSelected = true;
             WorldStatus = TEXT("Loaded ") + Mode->CurrentWorld().Name;
             Page = EPage::Home;
         }
-        else WorldStatus = TEXT("Load failed. Missing, incompatible or damaged save, or wrong profile.");
+        else
+        {
+            WorldStatus = FString(WorldLoadError(Result)) + TEXT(".");
+            if (Result == EWorldLoadResult::Incompatible) WorldStatus += TEXT(" Create a new world to start fresh.");
+        }
     }
     else if (Key == "Resume") SetMenu(false);
     else if (Key == "Host") Game->HostSteam();
     else if (Key == "Invite") Game->ShowSteamFriends();
     else if (Key == "Leave")
     {
-        const bool bHost = Game->IsHosting();
-        Game->LeaveSteam();
-        if (bHost) SetMenu(false);
+        if (!Game->IsHosting()) Game->LeaveSteam();
+        else if (SaveBeforeExit(EExitAction::StopHosting)) FinishExit(EExitAction::StopHosting);
     }
     else if (Key == "Friends" || Key == "Refresh")
     {
@@ -415,7 +488,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
         Options->ApplyNonResolutionSettings();
         Options->SaveSettings();
     }
-    else if (Key == "Quit") UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
+    else if (Key == "Quit" && SaveBeforeExit(EExitAction::Quit)) FinishExit(EExitAction::Quit);
     else if (Page == EPage::Friends && Key.ToString().StartsWith(TEXT("Join_")))
         Game->JoinHost(FCString::Atoi(*Key.ToString().RightChop(5)));
 }
@@ -480,6 +553,14 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
         if (GetWorld()->GetAuthGameMode() && (Game->IsIdle() || Game->IsHosting()))
             Button("Worlds", TEXT("Worlds"), 529, true, false, 123, 189);
     }
+    else if (Page == EPage::SaveFailed)
+    {
+        Text(TEXT("Leaving now will lose progress since your last save."), 0, 241, 13, White);
+        Button("RetryExit", TEXT("Retry Save"), 278, true, true);
+        Button("CancelExit", TEXT("Keep Playing"), 334);
+        Button("DiscardExit", PendingExit == EExitAction::Quit ? TEXT("Quit Without Saving")
+            : TEXT("Stop Hosting Without Saving"), 390);
+    }
     else if (Page == EPage::Name)
     {
         Text(TEXT("TYPE A WORLD NAME   /   LETTERS AND NUMBERS"), 0, 248, 12, White, true);
@@ -496,6 +577,7 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
         {
             Button("New", TEXT("New World"), 254, true, false, 198, 196);
             Text(TEXT("LOAD WORLD   /   NEW OR LOAD DISCARDS UNSAVED PLAY"), 0, 318, 11, White);
+            if (Slots.IsEmpty()) Text(TEXT("No saved worlds found."), 0, 355, 13, White);
             for (int32 I = FirstSlot; I < FMath::Min(FirstSlot + 3, Slots.Num()); ++I)
                 Button(FName(*FString::Printf(TEXT("Load_%d"), I)), Labels[I], 345 + 54*(I-FirstSlot));
             Button("Newer", TEXT("Newer"), 510, FirstSlot > 0, false, 0, 115);

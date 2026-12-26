@@ -2,6 +2,10 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "Misc/FileHelper.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldRoundTrip, "Playground.Save.Owner",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
@@ -97,6 +101,102 @@ bool FEncounterRoundTrip::RunTest(const FString&)
     World.Zombies.Remove(0);
     World.Encode(Json);
     TestFalse(TEXT("Incomplete encounter"), Loaded.Decode(Json, World.Id, World.OwnerId));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldWriteRecovery, "Playground.Save.WriteRecovery",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FWorldWriteRecovery::RunTest(const FString&)
+{
+    FPlaygroundSave World;
+    World.OwnerId = TEXT("TestOwner");
+    World.Zombies = {{0, FVector::ZeroVector}, {1, FVector::ZeroVector}, {2, FVector::ZeroVector}};
+    const FVector OriginalPosition(-811, 42, 98);
+    World.Owner.Location = OriginalPosition;
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("Worlds")
+        / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema) / (World.Id.ToString() + TEXT(".json"));
+    IFileManager& Files = IFileManager::Get();
+    const FString Partial = Path + TEXT(".interrupted.tmp");
+    ON_SCOPE_EXIT
+    {
+        Files.Delete(*Path);
+        Files.Delete(*Partial);
+    };
+
+    if (!TestTrue(TEXT("Write the original snapshot"), World.Write())) return false;
+
+    World.Owner.Location.X += 200;
+#if PLATFORM_WINDOWS
+    // An open reader prevents Windows from replacing the destination.
+    TUniquePtr<IFileHandle> Locked(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path));
+    if (!TestTrue(TEXT("Lock the existing save"), Locked.IsValid())) return false;
+    TestFalse(TEXT("Replacing a locked save fails"), World.Write());
+    Locked.Reset();
+#endif
+    TestTrue(TEXT("Simulate an interrupted write"), FFileHelper::SaveStringToFile(TEXT("{"), *Partial));
+
+    World.Schema = FPlaygroundSave::CurrentSchema + 1;
+    TestFalse(TEXT("An incompatible snapshot cannot replace the last save"), World.Write());
+    FPlaygroundSave Loaded;
+    TestTrue(TEXT("The original snapshot still loads"), Loaded.Read(World.Id, World.OwnerId) == EWorldLoadResult::Loaded);
+    TestEqual(TEXT("The original position is preserved"), Loaded.Owner.Location, OriginalPosition);
+
+    World.Schema = FPlaygroundSave::CurrentSchema;
+    TestTrue(TEXT("Retry can replace the previous save"), World.Write());
+    TestTrue(TEXT("The retried save loads"), Loaded.Read(World.Id, World.OwnerId) == EWorldLoadResult::Loaded);
+    TestEqual(TEXT("The retried position was saved"), Loaded.Owner.Location, FVector(-611, 42, 98));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldLoadFailures, "Playground.Save.LoadFailures",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FWorldLoadFailures::RunTest(const FString&)
+{
+    FPlaygroundSave Prior, Broken, Loaded;
+    Prior.OwnerId = Broken.OwnerId = TEXT("TestOwner");
+    Prior.Zombies = Broken.Zombies = {{0, FVector::ZeroVector}, {1, FVector::ZeroVector}, {2, FVector::ZeroVector}};
+    Prior.Owner.Location = FVector(-900, 0, 98);
+    const FString Root = FPaths::ProjectSavedDir() / TEXT("Worlds");
+    const FString Directory = Root / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
+    const FString Path = Directory / (Broken.Id.ToString() + TEXT(".json"));
+    const FString PriorPath = Directory / (Prior.Id.ToString() + TEXT(".json"));
+    const FString OldDirectory = Root / TEXT("v1");
+    const FString OldPath = OldDirectory / (Broken.Id.ToString() + TEXT(".json"));
+    IFileManager& Files = IFileManager::Get();
+    ON_SCOPE_EXIT
+    {
+        Files.Delete(*Path);
+        Files.Delete(*OldPath);
+        Files.Delete(*PriorPath);
+    };
+    if (!TestTrue(TEXT("Save a valid world"), Prior.Write())) return false;
+    if (!TestTrue(TEXT("Load the valid world"), Loaded.Read(Prior.Id, Prior.OwnerId) == EWorldLoadResult::Loaded))
+        return false;
+
+    TestTrue(TEXT("Missing file reported"), Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Missing);
+    TestTrue(TEXT("Create malformed fixture"), FFileHelper::SaveStringToFile(TEXT("{"), *Path));
+    TestTrue(TEXT("Malformed JSON reported"), Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Corrupt);
+    TestTrue(TEXT("Malformed file kept"), Files.FileExists(*Path));
+    Broken.Schema = 1;
+    FString Json;
+    Broken.Encode(Json);
+    TestTrue(TEXT("Create incompatible fixture"), FFileHelper::SaveStringToFile(Json, *Path));
+    TestTrue(TEXT("Incompatible schema reported"),
+        Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Incompatible);
+
+    Files.MakeDirectory(*OldDirectory, true);
+    if (TestTrue(TEXT("Create previous-version world"), FFileHelper::SaveStringToFile(Json, *OldPath)))
+    {
+        Files.Delete(*Path);
+        TestTrue(TEXT("Previous-version world is listed"), FPlaygroundSave::List().Contains(Broken.Id));
+        TestTrue(TEXT("Previous-version directory reported"),
+            Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Incompatible);
+    }
+    TestEqual(TEXT("Failed loads leave current world intact"), Loaded.Id, Prior.Id);
+    TestTrue(TEXT("The valid world remains loadable"), Loaded.Read(Prior.Id, Prior.OwnerId) == EWorldLoadResult::Loaded);
+    TestEqual(TEXT("Previously saved position is intact"), Loaded.Owner.Location, FVector(-900, 0, 98));
     return true;
 }
 #endif

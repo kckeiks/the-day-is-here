@@ -37,7 +37,7 @@ public:
     void RememberGuest(APlayerController* Guest);
 
     bool SaveWorld();
-    bool LoadWorld(FGuid Id);
+    EWorldLoadResult LoadWorld(FGuid Id);
     bool NewWorld(FString Name);
     const FPlaygroundSave& CurrentWorld() const { return ActiveWorld; }
 

@@ -4,6 +4,17 @@
 #include "PlaygroundSurvivor.h"
 #include "PlaygroundSave.generated.h"
 
+enum class EWorldLoadResult
+{
+    Loaded,
+    Missing,
+    Unreadable,
+    Corrupt,
+    Incompatible,
+    WrongProfile,
+    Unavailable
+};
+
 USTRUCT()
 struct FSurvivorSave
 {
@@ -32,6 +43,9 @@ struct FPlaygroundSave
     bool Encode(FString& Json) const;
     bool Decode(const FString& Json, FGuid Expected, const FString& Profile);
     bool Write() const;
-    bool Read(FGuid Expected, const FString& Profile);
+    EWorldLoadResult Read(FGuid Expected, const FString& Profile);
     static TArray<FGuid> List();
+
+private:
+    EWorldLoadResult DecodeResult(const FString& Json, FGuid Expected, const FString& Profile);
 };

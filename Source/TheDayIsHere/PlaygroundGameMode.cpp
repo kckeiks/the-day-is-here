@@ -192,19 +192,22 @@ bool APlaygroundGameMode::NewWorld(FString Name)
     return true;
 }
 
-bool APlaygroundGameMode::LoadWorld(FGuid Id)
+EWorldLoadResult APlaygroundGameMode::LoadWorld(FGuid Id)
 {
-    if (GetNetMode() != NM_Standalone || !GetGameInstance<UPlaygroundGameInstance>()->IsIdle()) return false;
+    if (GetNetMode() != NM_Standalone || !GetGameInstance<UPlaygroundGameInstance>()->IsIdle())
+        return EWorldLoadResult::Unavailable;
     auto* PC = GetWorld()->GetFirstPlayerController();
     auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+    if (!Pawn) return EWorldLoadResult::Unavailable;
     FPlaygroundSave Loaded;
-    if (!Pawn || !Loaded.Read(Id, ActiveWorld.OwnerId)) return false;
+    const EWorldLoadResult Result = Loaded.Read(Id, ActiveWorld.OwnerId);
+    if (Result != EWorldLoadResult::Loaded) return Result;
     const auto& SavedOwner = Loaded.Owner;
     FVector Location = SavedOwner.Location;
     if (!CanSpawnAt(Location, Pawn))
     {
         auto* Safe = SafeStart(Loaded.Zombies, Pawn);
-        if (!Safe) return false;
+        if (!Safe) return EWorldLoadResult::Unavailable;
         Location = Safe->GetActorLocation();
     }
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
@@ -212,7 +215,7 @@ bool APlaygroundGameMode::LoadWorld(FGuid Id)
     Pawn->RestoreSurvivor(Location, SavedOwner.View, SavedOwner.bDead, SavedOwner.Status);
     RestoreSurvivorContacts(*Pawn, SavedOwner);
     ActiveWorld = MoveTemp(Loaded);
-    return true;
+    return EWorldLoadResult::Loaded;
 }
 
 void APlaygroundGameMode::RestartPlayer(AController* Player)

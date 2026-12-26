@@ -74,11 +74,11 @@ See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) and [
 
 ## Saving a world
 
-Open **Worlds** from the main menu or press **Esc** during play. Choose **New World**, type a name (up to 24 letters, numbers or spaces), then click **Create World**. Click **Save World** to write it to disk. You can also save the default Playground. Check the save message before quitting. Saving on exit is still pending.
+Open **Worlds** from the main menu or press **Esc** during play. Choose **New World**, type a name (up to 24 letters, numbers or spaces), then click **Create World**. Click **Save World** to write it to disk. You can also save the default Playground. Quitting, closing the window, or stopping hosting saves the owner's current world. If saving fails, you can retry, keep playing, or continue the exit without saving. A crash can lose progress since the last successful save.
 
 To resume, open **Worlds** and select a save before choosing **Play Solo** or **Host Game**. The newest saves appear first. The six characters beside a name distinguish worlds with the same name. New and Load discard unsaved play and are available only in solo mode. A loaded death still requires **Respawn** or **R**.
 
-The host keeps the files in `TheDayIsHere/Saved/Worlds/v2` under the packaged game. This prototype update starts with an empty world list. Previous files in `Saved/Worlds` are outside the current save directory. Keep the local profile in Saved/Config with them. Offline play and Steam hosting use the same owner profile. Returning Steam guests use their authenticated IDs. Save after a friend disconnects to keep their last state. The LAN shortcuts bypass the profile menu.
+The host keeps the files in `TheDayIsHere/Saved/Worlds/v2` under the packaged game. The Worlds menu reports missing, damaged, and incompatible saves. If a prototype update marks a save incompatible, use **New World** to start fresh with a separate save. Keep the local profile in Saved/Config with them. Offline play and Steam hosting use the same owner profile. Returning Steam guests use their authenticated IDs. Save after a friend disconnects to keep their last state. The LAN shortcuts bypass the profile menu.
 
 For a packaged restart check run `Scripts\Test-Persistence.ps1 -Package <Windows folder>`. The script uses an isolated user directory and a synthetic LAN guest in unattended Development builds. Run `Automation RunTests Playground.Save` in the Development console for serialization tests.
 
@@ -89,7 +89,7 @@ Extract the same **Win64 Development** ZIP on both PCs. Open **TheDayIsHere.exe*
 - **Play Solo** starts offline. **Esc** pauses the solo simulation. Click **Resume** to continue.
 - **Host Game** shares the current arena with Steam friends. The host keeps their current survivor, position and view. **Esc** keeps simulation running online, even before the first guest joins. Choose **Stop Hosting and Play Solo** to return to the same world.
 - **Join Friend** checks for compatible games hosted by your Steam friends. Sign in to separate Steam accounts before launch. Click **Join** beside the host. Use **Refresh** if Steam just updated its presence. **Rejoin Last Session** looks up the last host's current game. The host can also use **Invite Steam Friend** if game activity is hidden. Accept via Shift+Tab while this game is already running.
-- **Settings** lets you cycle field of view and frame limit. **Quit** exits. Joining a different world or quitting discards unsaved world progress.
+- **Settings** lets you cycle field of view and frame limit. **Quit** exits. Joining a different world discards unsaved world progress.
 
 **Leave Game** removes the guest when the host detects the disconnect. Returning with the same Steam account restores position and view, even after a display name change. A blocked spot sends the guest to a free arena start. The host can stop and resume hosting in the same world. World saves preserve guest records across application restarts. Rejoin Last Session remembers the host across launches. The host loads the world before hosting it again.
 

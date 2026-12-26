@@ -1,6 +1,15 @@
 #include "PlaygroundSave.h"
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
+#include "HAL/PlatformFileManager.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <cstdio>
+#endif
 
 bool FPlaygroundSave::Encode(FString& Json) const
 {
@@ -9,12 +18,25 @@ bool FPlaygroundSave::Encode(FString& Json) const
 
 bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString& Profile)
 {
+    return DecodeResult(Json, Expected, Profile) == EWorldLoadResult::Loaded;
+}
+
+EWorldLoadResult FPlaygroundSave::DecodeResult(const FString& Json, FGuid Expected, const FString& Profile)
+{
+    TSharedPtr<FJsonObject> Object;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object)
+        return EWorldLoadResult::Corrupt;
+    double SchemaNumber = 0;
+    if (!Object->TryGetNumberField(TEXT("schema"), SchemaNumber))
+        return EWorldLoadResult::Corrupt;
+    if (SchemaNumber != CurrentSchema) return EWorldLoadResult::Incompatible;
+
     FPlaygroundSave Data;
-    if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Data, 0, 0, true)
-        || Data.Schema != CurrentSchema || Data.Map != TEXT("/Engine/Maps/Entry")
+    if (!FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(), &Data, 0, 0, true)
         || !Expected.IsValid() || Data.Id != Expected || Data.Name.TrimStartAndEnd().IsEmpty()
-        || Profile.IsEmpty() || Data.OwnerId != Profile) return false;
-    if (Data.Zombies.Num() != 3) return false;
+        || Data.OwnerId.IsEmpty() || Data.Zombies.Num() != 3) return EWorldLoadResult::Corrupt;
+    if (Data.Map != TEXT("/Engine/Maps/Entry")) return EWorldLoadResult::Incompatible;
+    if (Profile.IsEmpty() || Data.OwnerId != Profile) return EWorldLoadResult::WrongProfile;
     const auto ValidSurvivor = [&Data](const FSurvivorSave& Survivor)
     {
         if (Survivor.View.ContainsNaN() || !Survivor.Status.IsValidForLifeState(Survivor.bDead)
@@ -27,57 +49,109 @@ bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString&
         }
         return true;
     };
-    if (!ValidSurvivor(Data.Owner)) return false;
+    if (!ValidSurvivor(Data.Owner)) return EWorldLoadResult::Corrupt;
     for (int32 Idx = 0; Idx < 3; ++Idx)
     {
         const auto* Position = Data.Zombies.Find(Idx);
         if (!Position || Position->ContainsNaN() || FMath::Abs(Position->X) > 1550
-            || FMath::Abs(Position->Y) > 1550 || Position->Z != 0) return false;
+            || FMath::Abs(Position->Y) > 1550 || Position->Z != 0) return EWorldLoadResult::Corrupt;
     }
     for (const auto& Guest : Data.Guests)
-        if (Guest.Key.IsEmpty() || !ValidSurvivor(Guest.Value)) return false;
+        if (Guest.Key.IsEmpty() || !ValidSurvivor(Guest.Value)) return EWorldLoadResult::Corrupt;
     *this = MoveTemp(Data);
-    return true;
+    return EWorldLoadResult::Loaded;
+}
+
+static FString WorldRoot()
+{
+    return FPaths::ProjectSavedDir() / TEXT("Worlds");
 }
 
 static FString WorldDirectory()
 {
-    return FPaths::ProjectSavedDir() / TEXT("Worlds") / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
+    return WorldRoot() / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
 }
 
-static FString WorldPath(FGuid Id)
+static TArray<FString> WorldDirectories()
 {
-    return WorldDirectory() / (Id.ToString() + TEXT(".json"));
+    TArray<FString> Versions;
+    const FString Root = WorldRoot();
+    IFileManager::Get().FindFiles(Versions, *(Root / TEXT("v*")), false, true);
+    Versions.RemoveAll([](const FString& Name) { return !Name.RightChop(1).IsNumeric(); });
+    for (FString& Version : Versions) Version = Root / Version;
+    return Versions;
+}
+
+static FString WorldFile(FGuid Id)
+{
+    return Id.ToString() + TEXT(".json");
 }
 
 bool FPlaygroundSave::Write() const
 {
     FString Json;
-    const FString Path = WorldPath(Id);
-    const FString Temp = Path + TEXT(".tmp");
-    IFileManager::Get().MakeDirectory(*WorldDirectory(), true);
-    return !OwnerId.IsEmpty() && Encode(Json)
-        && FFileHelper::SaveStringToFile(Json, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
-        && IFileManager::Get().Move(*Path, *Temp);
+    FPlaygroundSave Validated;
+    if (!Encode(Json) || !Validated.Decode(Json, Id, OwnerId)) return false;
+
+    IPlatformFile& Files = FPlatformFileManager::Get().GetPlatformFile();
+    const FString Directory = WorldDirectory();
+    if (!Files.CreateDirectoryTree(*Directory)) return false;
+    const FString Path = Directory / WorldFile(Id);
+    const FString Temp = Path + TEXT(".") + FGuid::NewGuid().ToString() + TEXT(".tmp");
+    const FTCHARToUTF8 Bytes(*Json);
+    TUniquePtr<IFileHandle> File(Files.OpenWrite(*Temp));
+    const bool bFlushed = File && File->Write(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length())
+        && File->Flush(true);
+    File.Reset();
+
+    if (bFlushed)
+    {
+        const FString Source = Files.ConvertToAbsolutePathForExternalAppForWrite(*Temp);
+        const FString Destination = Files.ConvertToAbsolutePathForExternalAppForWrite(*Path);
+        // Both paths share a directory. A failed rename leaves the destination in place.
+#if PLATFORM_WINDOWS
+        if (::MoveFileExW(*Source, *Destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+#else
+        if (std::rename(TCHAR_TO_UTF8(*Source), TCHAR_TO_UTF8(*Destination)) == 0) return true;
+#endif
+    }
+    Files.DeleteFile(*Temp);
+    return false;
 }
 
-bool FPlaygroundSave::Read(FGuid Expected, const FString& Profile)
+EWorldLoadResult FPlaygroundSave::Read(FGuid Expected, const FString& Profile)
 {
+    const FString File = WorldFile(Expected);
+    const FString Path = WorldDirectory() / File;
     FString Json;
-    return FFileHelper::LoadFileToString(Json, *WorldPath(Expected)) && Decode(Json, Expected, Profile);
+    if (FFileHelper::LoadFileToString(Json, *Path, FFileHelper::EHashOptions::None, FILEREAD_Silent)) return DecodeResult(Json, Expected, Profile);
+
+    IFileManager& Files = IFileManager::Get();
+    if (Files.FileExists(*Path)) return EWorldLoadResult::Unreadable;
+    for (const FString& Directory : WorldDirectories())
+        if (Files.FileExists(*(Directory / File))) return EWorldLoadResult::Incompatible;
+    return EWorldLoadResult::Missing;
 }
 
 TArray<FGuid> FPlaygroundSave::List()
 {
-    TArray<FString> Files;
-    const FString Root = WorldDirectory();
-    IFileManager::Get().FindFiles(Files, *(Root / TEXT("*.json")), true, false);
-    Files.Sort([&Root](const FString& A, const FString& B) {
-        return IFileManager::Get().GetTimeStamp(*(Root / A)) > IFileManager::Get().GetTimeStamp(*(Root / B));
-    });
+    IFileManager& Files = IFileManager::Get();
+    TMap<FGuid, FDateTime> Timestamps;
+    for (const FString& Directory : WorldDirectories())
+    {
+        TArray<FString> Names;
+        Files.FindFiles(Names, *(Directory / TEXT("*.json")), true, false);
+        for (const FString& Name : Names)
+        {
+            FGuid Id;
+            if (!FGuid::ParseExact(FPaths::GetBaseFilename(Name), EGuidFormats::Digits, Id)) continue;
+            const FDateTime Time = Files.GetTimeStamp(*(Directory / Name));
+            FDateTime& Latest = Timestamps.FindOrAdd(Id, Time);
+            Latest = FMath::Max(Latest, Time);
+        }
+    }
     TArray<FGuid> Ids;
-    FGuid Id;
-    for (const auto& File : Files)
-        if (FGuid::ParseExact(FPaths::GetBaseFilename(File), EGuidFormats::Digits, Id)) Ids.Add(Id);
+    Timestamps.GenerateKeyArray(Ids);
+    Ids.Sort([&Timestamps](FGuid A, FGuid B) { return Timestamps[A] > Timestamps[B]; });
     return Ids;
 }

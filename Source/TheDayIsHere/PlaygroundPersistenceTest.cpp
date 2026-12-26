@@ -5,6 +5,8 @@
 #include "PlaygroundHUD.h"
 #include "Containers/Ticker.h"
 #include "EngineUtils.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/PlatformFileManager.h"
 #include "InputKeyEventArgs.h"
 
 // Unattended DirectLAN only. Start solo, drive the menu, then listen for the test guest.
@@ -22,7 +24,7 @@ void APlaygroundGameState::RunPersistenceTest()
         auto* HUD = PC ? Cast<APlaygroundHUD>(PC->GetHUD()) : nullptr;
         auto* Local = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
         if (!HUD || !Local) return true;
-        const FVector A(-820, 200, 98), B(-625, 255, 98);
+        const FVector A(-820, 200, 98), B(-625, 255, 98), BeforeExit(-980, 200, 98);
         const FRotator LookA(15, 85, 0), LookB(-12, 65, 0);
         auto* Mode = World->GetAuthGameMode<APlaygroundGameMode>();
         if (Server && Step == 0)
@@ -48,7 +50,7 @@ void APlaygroundGameState::RunPersistenceTest()
                 return false;
             }
             HUD->SetMenu(false);
-            if (!bReload) Local->RestoreSurvivor(A, LookA, bDepart);
+            if (!bReload) Local->RestoreSurvivor(bDepart ? A : BeforeExit, LookA, bDepart);
             for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
             {
                 It->SetActorTickEnabled(false);
@@ -91,13 +93,34 @@ void APlaygroundGameState::RunPersistenceTest()
             HUD->NotifyHitBoxClick("Worlds");
             HUD->NotifyHitBoxClick("Save");
             FPlaygroundSave Saved;
-            if (!Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner"))) return false;
+            if (Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner")) != EWorldLoadResult::Loaded) return false;
             const auto* Guest = Saved.Guests.Find(TEXT("TestGuest"));
             if (Guest && Guest->Status.Health == (bDepart ? 75 : 0)
                 && Guest->Status.Stamina < 100.f && Guest->Status.Hunger > 60.f && Guest->Status.Thirst > 65.f
                 && Guest->Status.Slots[1] == EStarterSupply::Empty && Guest->Status.Slots[2] == EStarterSupply::Empty
-                && Saved.Owner.Status.Slots[1] == EStarterSupply::Food && Saved.Owner.Status.Slots[2] == EStarterSupply::Drink)
+                && Saved.Owner.Status.Slots[1] == EStarterSupply::Food && Saved.Owner.Status.Slots[2] == EStarterSupply::Drink
+                && Saved.Owner.Location.Equals(bDepart ? A : BeforeExit, 4))
+            {
                 UE_LOG(LogTemp, Display, TEXT("Persistence saved PASS"));
+            }
+            else return false;
+
+            if (bDepart) return false;
+            Local->RestoreSurvivor(A, LookA, false);
+            HUD->ToggleMenu();
+#if PLATFORM_WINDOWS
+            const FString Path = FPaths::ProjectSavedDir() / TEXT("Worlds")
+                / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema) / (Saved.Id.ToString() + TEXT(".json"));
+            TUniquePtr<IFileHandle> Locked(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path));
+            auto* Viewport = World->GetGameViewport();
+            if (!Locked || !Viewport || Viewport->WindowCloseRequested()) return false;
+            Locked.Reset();
+            if (Saved.Read(Saved.Id, TEXT("TestOwner")) != EWorldLoadResult::Loaded
+                || !Saved.Owner.Location.Equals(BeforeExit, 4)) return false;
+            HUD->NotifyHitBoxClick("CancelExit");
+            UE_LOG(LogTemp, Display, TEXT("Persistence exit recovery PASS"));
+#endif
+            HUD->NotifyHitBoxClick("Quit");
             return false;
         }
         if (!Other) return true;
