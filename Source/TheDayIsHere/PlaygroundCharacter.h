@@ -5,9 +5,11 @@
 #include "GameFramework/Character.h"
 #include "PlaygroundCharacter.generated.h"
 
+class UAnimInstance;
 class UCameraComponent;
+class USkeletalMesh;
 
-UCLASS()
+UCLASS(Config=Game)
 class THEDAYISHERE_API APlaygroundCharacter : public ACharacter
 {
     GENERATED_BODY()
@@ -82,6 +84,21 @@ private:
 
     UFUNCTION()
     void ApplyPlayerColor();
+
+    UPROPERTY(Config)
+    TSoftObjectPtr<USkeletalMesh> PlayerSkeletalMesh;
+
+    UPROPERTY(Config)
+    TSoftClassPtr<UAnimInstance> PlayerAnimationClass;
+
+    UPROPERTY(Config)
+    FRotator PlayerMeshRotation = FRotator(0.f, -90.f, 0.f);
+
+    UPROPERTY(Config)
+    FName PlayerKnifeSocket = TEXT("KnifeGrip");
+
+    void InitializePlayerMesh();
+    void UpdatePlayerBodyVisibility();
 
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;

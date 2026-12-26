@@ -35,6 +35,22 @@ For an existing checkout use `git pull` and `git lfs pull`. Unreal binary assets
 
 Group new artwork by feature under `Content/`. To update the title screen, replace `PortlandTitle.png` and rebuild. The HUD loads this PNG directly, and `TheDayIsHere.Build.cs` includes it in the package.
 
+## Survivor mesh
+
+Use [Ned's outfit reference](Art/Characters/Ned/OutfitReference.png) to build the rigged character. Import the Skeletal Mesh, textures, and Animation Blueprint under `Content/Characters/Ned`. Place the mesh origin at the soles and author a `KnifeGrip` socket on the right hand.
+
+When the assets are ready, add their object paths to `Config/DefaultGame.ini`. For example:
+
+```ini
+[/Script/TheDayIsHere.PlaygroundCharacter]
+PlayerSkeletalMesh=/Game/Characters/Ned/SK_Ned.SK_Ned
+PlayerAnimationClass=/Game/Characters/Ned/ABP_Ned.ABP_Ned_C
+```
+
+Add `+DirectoriesToAlwaysCook=(Path="/Game/Characters/Ned")` to the existing packaging section of the same file so packaged clients can load the assets. For a mesh authored to face +X, set `PlayerMeshRotation=(Pitch=0,Yaw=0,Roll=0)` in the character section. The default yaw is -90 degrees for the Unreal mannequin convention.
+
+Without a configured mesh, the game uses the cube survivor. Test any imported model with two players, including strafing, knife equip, death, and respawn.
+
 ## Build locations
 
 Build and test from this checkout. Keep all project builds, extracted packages, ZIPs and temporary verification checkouts inside the project directory. Do not create build folders or working copies elsewhere on the drive.

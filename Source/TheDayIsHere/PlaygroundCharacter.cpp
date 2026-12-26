@@ -4,7 +4,9 @@
 #include "PlaygroundGameMode.h"
 #include "PlaygroundGameInstance.h"
 #include "Components/StaticMeshComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -98,6 +100,7 @@ APlaygroundCharacter::APlaygroundCharacter(const FObjectInitializer& ObjectIniti
 void APlaygroundCharacter::BeginPlay()
 {
     Super::BeginPlay();
+    InitializePlayerMesh();
     if (HasAuthority())
     {
         // Reuse vacated colors without changing anyone else's identity.
@@ -116,6 +119,31 @@ void APlaygroundCharacter::BeginPlay()
         }
     }
     ApplyPlayerColor();
+}
+
+void APlaygroundCharacter::InitializePlayerMesh()
+{
+    if (GetNetMode() == NM_DedicatedServer || PlayerSkeletalMesh.IsNull()) return;
+    USkeletalMesh* Asset = PlayerSkeletalMesh.LoadSynchronous();
+    if (!Asset) return;
+
+    USkeletalMeshComponent* BodyMesh = GetMesh();
+    const FTransform KnifeOffset = WorldKnife->GetRelativeTransform() * BodyMesh->GetRelativeTransform();
+    BodyMesh->SetSkeletalMesh(Asset);
+    BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    BodyMesh->SetOwnerNoSee(true);
+    BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+    BodyMesh->SetRelativeRotation(PlayerMeshRotation);
+    CacheInitialMeshOffset(BodyMesh->GetRelativeLocation(), BodyMesh->GetRelativeRotation());
+
+    if (UClass* AnimationClass = PlayerAnimationClass.LoadSynchronous())
+        BodyMesh->SetAnimInstanceClass(AnimationClass);
+    if (BodyMesh->DoesSocketExist(PlayerKnifeSocket))
+        WorldKnife->AttachToComponent(BodyMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, PlayerKnifeSocket);
+    else
+        WorldKnife->SetRelativeTransform(KnifeOffset.GetRelativeTransform(BodyMesh->GetRelativeTransform()));
+
+    UpdatePlayerBodyVisibility();
 }
 
 FLinearColor APlaygroundCharacter::GetPlayerColor() const
@@ -179,9 +207,17 @@ void APlaygroundCharacter::ApplyLifeState()
     if (IsDead()) GetCharacterMovement()->DisableMovement();
     else GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     SetActorEnableCollision(!IsDead());
-    for (const auto& Part : BodyParts) Part->SetVisibility(!IsDead());
-    for (const auto& Part : LimbParts) Part->SetVisibility(!IsDead());
+    UpdatePlayerBodyVisibility();
     ApplyKnifeVisibility();
+}
+
+void APlaygroundCharacter::UpdatePlayerBodyVisibility()
+{
+    const bool bShowBody = !IsDead();
+    const bool bShowCubes = bShowBody && !GetMesh()->GetSkeletalMeshAsset();
+    GetMesh()->SetVisibility(bShowBody);
+    for (const auto& Part : BodyParts) Part->SetVisibility(bShowCubes);
+    for (const auto& Part : LimbParts) Part->SetVisibility(bShowCubes);
 }
 
 void APlaygroundCharacter::RequestRespawn()
