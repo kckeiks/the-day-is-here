@@ -45,6 +45,7 @@ struct FPlaygroundSave
     bool Write() const;
     EWorldLoadResult Read(FGuid Expected, const FString& Profile);
     static TArray<FGuid> List();
+    static FString FilePath(FGuid Id);
 
 private:
     EWorldLoadResult DecodeResult(const FString& Json, FGuid Expected, const FString& Profile);

@@ -109,8 +109,7 @@ void APlaygroundGameState::RunPersistenceTest()
             Local->RestoreSurvivor(A, LookA, false);
             HUD->ToggleMenu();
 #if PLATFORM_WINDOWS
-            const FString Path = FPaths::ProjectSavedDir() / TEXT("Worlds")
-                / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema) / (Saved.Id.ToString() + TEXT(".json"));
+            const FString Path = FPlaygroundSave::FilePath(Saved.Id);
             TUniquePtr<IFileHandle> Locked(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path));
             auto* Viewport = World->GetGameViewport();
             if (!Locked || !Viewport || Viewport->WindowCloseRequested()) return false;

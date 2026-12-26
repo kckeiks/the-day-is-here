@@ -24,10 +24,11 @@ private:
     enum class EExitAction { Quit, StopHosting };
     EExitAction PendingExit = EExitAction::Quit;
     bool bQuitApproved = false;
-    bool bWorldSelected = false;
+    bool bSaveFromTitle = false;
     bool HandleWindowClose();
     bool SaveBeforeExit(EExitAction Action);
     void FinishExit(EExitAction Action);
+    void RequestLeaveSession();
     EPage Page = EPage::Home;
     void RefreshWorlds(class UPlaygroundGameInstance* Game);
     void TypeName(FKey Key);

@@ -258,7 +258,6 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     {
         PlayerInputComponent->BindKey(EKeys::F5, IE_Pressed, Game, &UPlaygroundGameInstance::HostSteam);
         PlayerInputComponent->BindKey(EKeys::F6, IE_Pressed, Game, &UPlaygroundGameInstance::ShowSteamFriends);
-        PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, Game, &UPlaygroundGameInstance::LeaveSteam);
     }
     PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ThisClass::RequestRespawn);
     PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ThisClass::SelectFirstSlot);

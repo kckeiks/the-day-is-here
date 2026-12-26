@@ -114,8 +114,7 @@ bool FWorldWriteRecovery::RunTest(const FString&)
     World.Zombies = {{0, FVector::ZeroVector}, {1, FVector::ZeroVector}, {2, FVector::ZeroVector}};
     const FVector OriginalPosition(-811, 42, 98);
     World.Owner.Location = OriginalPosition;
-    const FString Path = FPaths::ProjectSavedDir() / TEXT("Worlds")
-        / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema) / (World.Id.ToString() + TEXT(".json"));
+    const FString Path = FPlaygroundSave::FilePath(World.Id);
     IFileManager& Files = IFileManager::Get();
     const FString Partial = Path + TEXT(".interrupted.tmp");
     ON_SCOPE_EXIT
@@ -159,11 +158,9 @@ bool FWorldLoadFailures::RunTest(const FString&)
     Prior.Zombies = Broken.Zombies = {{0, FVector::ZeroVector}, {1, FVector::ZeroVector}, {2, FVector::ZeroVector}};
     Prior.Owner.Location = FVector(-900, 0, 98);
     const FString Root = FPaths::ProjectSavedDir() / TEXT("Worlds");
-    const FString Directory = Root / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
-    const FString Path = Directory / (Broken.Id.ToString() + TEXT(".json"));
-    const FString PriorPath = Directory / (Prior.Id.ToString() + TEXT(".json"));
-    const FString OldDirectory = Root / TEXT("v1");
-    const FString OldPath = OldDirectory / (Broken.Id.ToString() + TEXT(".json"));
+    const FString Path = FPlaygroundSave::FilePath(Broken.Id);
+    const FString PriorPath = FPlaygroundSave::FilePath(Prior.Id);
+    const FString OldPath = Root / (Broken.Id.ToString() + TEXT(".json"));
     IFileManager& Files = IFileManager::Get();
     ON_SCOPE_EXIT
     {
@@ -186,12 +183,11 @@ bool FWorldLoadFailures::RunTest(const FString&)
     TestTrue(TEXT("Incompatible schema reported"),
         Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Incompatible);
 
-    Files.MakeDirectory(*OldDirectory, true);
-    if (TestTrue(TEXT("Create previous-version world"), FFileHelper::SaveStringToFile(Json, *OldPath)))
+    if (TestTrue(TEXT("Create the legacy unversioned world"), FFileHelper::SaveStringToFile(Json, *OldPath)))
     {
         Files.Delete(*Path);
         TestTrue(TEXT("Previous-version world is listed"), FPlaygroundSave::List().Contains(Broken.Id));
-        TestTrue(TEXT("Previous-version directory reported"),
+        TestTrue(TEXT("Legacy save reported as incompatible"),
             Loaded.Read(Broken.Id, Prior.OwnerId) == EWorldLoadResult::Incompatible);
     }
     TestEqual(TEXT("Failed loads leave current world intact"), Loaded.Id, Prior.Id);

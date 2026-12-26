@@ -72,19 +72,24 @@ static FString WorldDirectory()
     return WorldRoot() / FString::Printf(TEXT("v%d"), FPlaygroundSave::CurrentSchema);
 }
 
-static TArray<FString> WorldDirectories()
+static TArray<FString> LegacyWorldDirectories()
 {
     TArray<FString> Versions;
     const FString Root = WorldRoot();
     IFileManager::Get().FindFiles(Versions, *(Root / TEXT("v*")), false, true);
-    Versions.RemoveAll([](const FString& Name) { return !Name.RightChop(1).IsNumeric(); });
+    const FString Current = FPaths::GetCleanFilename(WorldDirectory());
+    Versions.RemoveAll([&Current](const FString& Name)
+    {
+        return !Name.RightChop(1).IsNumeric() || Name.Equals(Current, ESearchCase::IgnoreCase);
+    });
     for (FString& Version : Versions) Version = Root / Version;
+    Versions.Add(Root); // Schema 1 stored its files directly under Worlds.
     return Versions;
 }
 
-static FString WorldFile(FGuid Id)
+FString FPlaygroundSave::FilePath(FGuid Id)
 {
-    return Id.ToString() + TEXT(".json");
+    return WorldDirectory() / (Id.ToString() + TEXT(".json"));
 }
 
 bool FPlaygroundSave::Write() const
@@ -96,7 +101,7 @@ bool FPlaygroundSave::Write() const
     IPlatformFile& Files = FPlatformFileManager::Get().GetPlatformFile();
     const FString Directory = WorldDirectory();
     if (!Files.CreateDirectoryTree(*Directory)) return false;
-    const FString Path = Directory / WorldFile(Id);
+    const FString Path = FilePath(Id);
     const FString Temp = Path + TEXT(".") + FGuid::NewGuid().ToString() + TEXT(".tmp");
     const FTCHARToUTF8 Bytes(*Json);
     TUniquePtr<IFileHandle> File(Files.OpenWrite(*Temp));
@@ -121,14 +126,14 @@ bool FPlaygroundSave::Write() const
 
 EWorldLoadResult FPlaygroundSave::Read(FGuid Expected, const FString& Profile)
 {
-    const FString File = WorldFile(Expected);
-    const FString Path = WorldDirectory() / File;
+    const FString Path = FilePath(Expected);
+    const FString File = FPaths::GetCleanFilename(Path);
     FString Json;
     if (FFileHelper::LoadFileToString(Json, *Path, FFileHelper::EHashOptions::None, FILEREAD_Silent)) return DecodeResult(Json, Expected, Profile);
 
     IFileManager& Files = IFileManager::Get();
     if (Files.FileExists(*Path)) return EWorldLoadResult::Unreadable;
-    for (const FString& Directory : WorldDirectories())
+    for (const FString& Directory : LegacyWorldDirectories())
         if (Files.FileExists(*(Directory / File))) return EWorldLoadResult::Incompatible;
     return EWorldLoadResult::Missing;
 }
@@ -136,8 +141,11 @@ EWorldLoadResult FPlaygroundSave::Read(FGuid Expected, const FString& Profile)
 TArray<FGuid> FPlaygroundSave::List()
 {
     IFileManager& Files = IFileManager::Get();
+    const FString Current = WorldDirectory();
+    TArray<FString> Directories = LegacyWorldDirectories();
+    Directories.Add(Current);
     TMap<FGuid, FDateTime> Timestamps;
-    for (const FString& Directory : WorldDirectories())
+    for (const FString& Directory : Directories)
     {
         TArray<FString> Names;
         Files.FindFiles(Names, *(Directory / TEXT("*.json")), true, false);
@@ -147,7 +155,7 @@ TArray<FGuid> FPlaygroundSave::List()
             if (!FGuid::ParseExact(FPaths::GetBaseFilename(Name), EGuidFormats::Digits, Id)) continue;
             const FDateTime Time = Files.GetTimeStamp(*(Directory / Name));
             FDateTime& Latest = Timestamps.FindOrAdd(Id, Time);
-            Latest = FMath::Max(Latest, Time);
+            Latest = Directory == Current ? Time : FMath::Max(Latest, Time);
         }
     }
     TArray<FGuid> Ids;

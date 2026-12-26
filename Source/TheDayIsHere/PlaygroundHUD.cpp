@@ -274,6 +274,8 @@ void APlaygroundHUD::BeginPlay()
             Viewport->OnWindowCloseRequested().BindUObject(this, &ThisClass::HandleWindowClose);
     auto* PC = GetOwningPlayerController();
     EnableInput(PC);
+    if (Game->IsSteamPlay())
+        InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &ThisClass::RequestLeaveSession);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::ToggleMenu).bExecuteWhenPaused = true;
     auto& Typing = InputComponent->BindKey(EKeys::AnyKey, IE_Pressed, this, &ThisClass::TypeName);
     Typing.bExecuteWhenPaused = true;
@@ -345,7 +347,7 @@ bool APlaygroundHUD::SaveBeforeExit(EExitAction Action)
 {
     auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>();
     if (!Mode || Mode->CurrentWorld().OwnerId.IsEmpty()) return true;
-    if (!bStarted && !bWorldSelected && GetNetMode() == NM_Standalone
+    if (!bStarted && !bSaveFromTitle && GetNetMode() == NM_Standalone
         && !GetGameInstance<UPlaygroundGameInstance>()->IsHosting()) return true;
     if (Mode->SaveWorld()) return true;
 
@@ -368,6 +370,13 @@ void APlaygroundHUD::FinishExit(EExitAction Action)
     GetGameInstance<UPlaygroundGameInstance>()->LeaveSteam();
     WorldStatus.Reset();
     SetMenu(false);
+}
+
+void APlaygroundHUD::RequestLeaveSession()
+{
+    auto* Game = GetGameInstance<UPlaygroundGameInstance>();
+    if (!Game->IsHosting()) Game->LeaveSteam();
+    else if (SaveBeforeExit(EExitAction::StopHosting)) FinishExit(EExitAction::StopHosting);
 }
 
 void APlaygroundHUD::RefreshWorlds(UPlaygroundGameInstance* Game)
@@ -415,7 +424,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     {
         if (Mode->SaveWorld())
         {
-            bWorldSelected = true;
+            bSaveFromTitle = true;
             WorldStatus = TEXT("Saved ") + Mode->CurrentWorld().Name;
             RefreshWorlds(Game);
         }
@@ -430,7 +439,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     {
         if (Mode->NewWorld(WorldName))
         {
-            bWorldSelected = true;
+            bSaveFromTitle = true;
             WorldStatus = TEXT("Created ") + Mode->CurrentWorld().Name;
             Page = EPage::Worlds;
         }
@@ -444,7 +453,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
             ? Mode->LoadWorld(Slots[Index]) : EWorldLoadResult::Missing;
         if (Result == EWorldLoadResult::Loaded)
         {
-            bWorldSelected = true;
+            bSaveFromTitle = true;
             WorldStatus = TEXT("Loaded ") + Mode->CurrentWorld().Name;
             Page = EPage::Home;
         }
@@ -457,11 +466,7 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
     else if (Key == "Resume") SetMenu(false);
     else if (Key == "Host") Game->HostSteam();
     else if (Key == "Invite") Game->ShowSteamFriends();
-    else if (Key == "Leave")
-    {
-        if (!Game->IsHosting()) Game->LeaveSteam();
-        else if (SaveBeforeExit(EExitAction::StopHosting)) FinishExit(EExitAction::StopHosting);
-    }
+    else if (Key == "Leave") RequestLeaveSession();
     else if (Key == "Friends" || Key == "Refresh")
     {
         Page = EPage::Friends;
@@ -557,7 +562,7 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
     {
         Text(TEXT("Leaving now will lose progress since your last save."), 0, 241, 13, White);
         Button("RetryExit", TEXT("Retry Save"), 278, true, true);
-        Button("CancelExit", TEXT("Keep Playing"), 334);
+        Button("CancelExit", TEXT("Cancel Exit"), 334);
         Button("DiscardExit", PendingExit == EExitAction::Quit ? TEXT("Quit Without Saving")
             : TEXT("Stop Hosting Without Saving"), 390);
     }
