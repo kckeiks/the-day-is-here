@@ -20,8 +20,9 @@ foreach ($case in 'Connected','Departed') {
             "/Engine/Maps/Entry -multihome=127.0.0.1 -port=$Port $common $flags -seconds=24 " +
             "-UserDir=`"$logs\$case`" -abslog=`"$hostLog`"")
         & "$PSScriptRoot\Wait-HostLog.ps1" $server $hostLog "IpNetDriver listening on port $Port"
+        $guestSeconds = if ($case -eq 'Departed' -and $phase -eq 'Save') { 3 } else { 5 }
         $client = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList (
-            "127.0.0.1:$Port $common $guestFlags -seconds=5 -abslog=`"$guestLog`"")
+            "127.0.0.1:$Port $common $guestFlags -seconds=$guestSeconds -abslog=`"$guestLog`"")
         if (!$client.WaitForExit(60000) -or $client.ExitCode -ne 0) { throw "Guest failed" }
         if (!$server.WaitForExit(60000) -or $server.ExitCode -ne 0) { throw "Host failed" }
         if ($phase -eq 'Save') {

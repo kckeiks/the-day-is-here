@@ -153,7 +153,7 @@ void APlaygroundCharacter::TakeEnemyContactDamage()
 {
     if (!HasAuthority() || IsDead()) return;
     SurvivorStatus.Health = FMath::Max(0, SurvivorStatus.Health - 25);
-    SurvivorStatus.HealthRecoveryIn = 15.f; // Ten seconds before the first five-second recovery interval.
+    SurvivorStatus.HealthRecoveryIn = FSurvivorStatus::FirstRecoveryIn;
     if (SurvivorStatus.Health == 0) Die();
     else ForceNetUpdate();
 }
@@ -229,7 +229,7 @@ void APlaygroundCharacter::RestoreSurvivor(FVector Location, FRotator View, bool
 
 void APlaygroundCharacter::ClientReturnToStart_Implementation(FVector Location, FRotator View)
 {
-    TeleportTo(Location, View, false, true);
+    TeleportTo(Location, FRotator(0, View.Yaw, 0), false, true);
     if (Controller) Controller->SetControlRotation(View);
     if (!IsDead()) ApplyLifeState();
 }

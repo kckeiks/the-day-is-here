@@ -72,8 +72,9 @@ void APlaygroundGameState::RunPersistenceTest()
                 if (!Other) return true;
                 FSurvivorStatus Status;
                 Status.Health = 75;
-                Status.HealthRecoveryIn = 15.f;
-                Status.Stamina = 42.125f;
+                Status.HealthRecoveryIn = FSurvivorStatus::FirstRecoveryIn;
+                Status.Stamina = bDepart ? 2.125f : 42.125f;
+                Status.StaminaRecoveryIn = 1.f;
                 Status.Hunger = 11.25f;
                 Status.Thirst = 17.5f;
                 Status.SelectedSlot = 1;
@@ -93,6 +94,7 @@ void APlaygroundGameState::RunPersistenceTest()
             if (!Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner"))) return false;
             const auto* Guest = Saved.Guests.Find(TEXT("TestGuest"));
             if (Guest && Guest->Status.Health == (bDepart ? 75 : 0)
+                && Guest->Status.Stamina < 100.f && Guest->Status.Hunger > 60.f && Guest->Status.Thirst > 65.f
                 && Guest->Status.Slots[1] == EStarterSupply::Empty && Guest->Status.Slots[2] == EStarterSupply::Empty
                 && Saved.Owner.Status.Slots[1] == EStarterSupply::Food && Saved.Owner.Status.Slots[2] == EStarterSupply::Drink)
                 UE_LOG(LogTemp, Display, TEXT("Persistence saved PASS"));
@@ -135,7 +137,13 @@ void APlaygroundGameState::RunPersistenceTest()
             {
                 if (Status.Health != (bDepart ? 75 : 0)
                     || Status.Slots[1] != EStarterSupply::Empty || Status.Slots[2] != EStarterSupply::Empty) return true;
-                if (!bDepart && (Status.Stamina != 42.125f || Status.Hunger != 61.25f || Status.Thirst != 67.5f))
+                if (bDepart)
+                {
+                    if (Status.Stamina <= 2.125f || Status.Stamina >= 100.f
+                        || Status.Hunger <= 60.f || Status.Hunger >= 61.25f
+                        || Status.Thirst <= 65.f || Status.Thirst >= 67.5f) return true;
+                }
+                else if (Status.Stamina != 42.125f || Status.Hunger != 61.25f || Status.Thirst != 67.5f)
                     return true;
             }
             UE_LOG(LogTemp, Display, TEXT("Persistence restored PASS"));

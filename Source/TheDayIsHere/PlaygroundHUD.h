@@ -33,7 +33,7 @@ private:
     bool bCursorActive = false;
     void UpdateCursor();
     void DrawDeathScreen();
-    void DrawSurvivorStatus(const class APlaygroundCharacter& Survivor, bool bCompact);
+    void DrawSurvivorStatus(const class APlaygroundCharacter& Survivor, bool bDead);
     void DrawTeammates(const APlayerController& Local, bool bShowWorldLabels);
 
     UPROPERTY(Transient)

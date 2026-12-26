@@ -14,8 +14,20 @@ bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString&
         || Data.Schema != CurrentSchema || Data.Map != TEXT("/Engine/Maps/Entry")
         || !Expected.IsValid() || Data.Id != Expected || Data.Name.TrimStartAndEnd().IsEmpty()
         || Profile.IsEmpty() || Data.OwnerId != Profile) return false;
-    if (Data.Zombies.Num() != 3 || Data.Owner.View.ContainsNaN()
-        || !Data.Owner.Status.IsValidForLifeState(Data.Owner.bDead)) return false;
+    if (Data.Zombies.Num() != 3) return false;
+    const auto ValidSurvivor = [&Data](const FSurvivorSave& Survivor)
+    {
+        if (Survivor.View.ContainsNaN() || !Survivor.Status.IsValidForLifeState(Survivor.bDead)
+            || Survivor.ContactingEnemies.Num() > Data.Zombies.Num()) return false;
+        TSet<int32> Seen;
+        for (int32 Id : Survivor.ContactingEnemies)
+        {
+            if (!Data.Zombies.Contains(Id) || Seen.Contains(Id)) return false;
+            Seen.Add(Id);
+        }
+        return true;
+    };
+    if (!ValidSurvivor(Data.Owner)) return false;
     for (int32 Idx = 0; Idx < 3; ++Idx)
     {
         const auto* Position = Data.Zombies.Find(Idx);
@@ -23,8 +35,7 @@ bool FPlaygroundSave::Decode(const FString& Json, FGuid Expected, const FString&
             || FMath::Abs(Position->Y) > 1550 || Position->Z != 0) return false;
     }
     for (const auto& Guest : Data.Guests)
-        if (Guest.Key.IsEmpty() || Guest.Value.View.ContainsNaN()
-            || !Guest.Value.Status.IsValidForLifeState(Guest.Value.bDead)) return false;
+        if (Guest.Key.IsEmpty() || !ValidSurvivor(Guest.Value)) return false;
     *this = MoveTemp(Data);
     return true;
 }

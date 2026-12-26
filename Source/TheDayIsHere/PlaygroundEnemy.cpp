@@ -90,21 +90,36 @@ void APlaygroundEnemy::SnapToStart_Implementation(FVector Location, FRotator Rot
     Stride = 0;
 }
 
+bool APlaygroundEnemy::OverlapsSurvivor(const APlaygroundCharacter& Player) const
+{
+    if (Player.IsDead()) return false;
+    // Enemy bodies use the same footprint for routing and contact.
+    const FVector Here = GetActorLocation();
+    const auto* Capsule = Player.GetCapsuleComponent();
+    const FVector Center = Player.GetActorLocation();
+    const double Half = Capsule->GetScaledCapsuleHalfHeight();
+    return Center.Z - Half <= Here.Z + BodyHeight && Center.Z + Half >= Here.Z
+        && FVector::Dist2D(Here, Center) <= BodyRadius + Capsule->GetScaledCapsuleRadius();
+}
+
+bool APlaygroundEnemy::HasContinuousContact(APlaygroundCharacter& Player) const
+{
+    return ContactingSurvivors.Contains(TWeakObjectPtr<APlaygroundCharacter>(&Player)) && OverlapsSurvivor(Player);
+}
+
+void APlaygroundEnemy::RestoreContact(APlaygroundCharacter& Player)
+{
+    if (OverlapsSurvivor(Player)) ContactingSurvivors.Add(TWeakObjectPtr<APlaygroundCharacter>(&Player));
+}
+
 void APlaygroundEnemy::UpdateSurvivorContacts()
 {
     if (!bDamageOnContact) return;
-    const FVector Here = GetActorLocation();
     TSet<TWeakObjectPtr<APlaygroundCharacter>> CurrentContacts;
     for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         auto* Player = It->IsValid() ? Cast<APlaygroundCharacter>(It->Get()->GetPawn()) : nullptr;
-        if (!IsValid(Player) || Player->IsDead()) continue;
-        // Enemy models have no physics. Use their 36 cm routing radius and 179 cm height.
-        const auto* Capsule = Player->GetCapsuleComponent();
-        const FVector Center = Player->GetActorLocation();
-        const double Half = Capsule->GetScaledCapsuleHalfHeight();
-        if (Center.Z - Half <= Here.Z + BodyHeight && Center.Z + Half >= Here.Z
-            && FVector::Dist2D(Here, Center) <= BodyRadius + Capsule->GetScaledCapsuleRadius())
+        if (IsValid(Player) && OverlapsSurvivor(*Player))
         {
             const TWeakObjectPtr<APlaygroundCharacter> Contact(Player);
             CurrentContacts.Add(Contact);

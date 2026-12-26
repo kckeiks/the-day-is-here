@@ -15,6 +15,7 @@ bool FWorldRoundTrip::RunTest(const FString&)
     World.Owner.Location = FVector(-811, 42, 98);
     World.Owner.View = FRotator(-12, 175, 0);
     World.Owner.Status.Health = 75;
+    World.Owner.ContactingEnemies = {0, 2};
     World.Owner.Status.Stamina = 42.125f;
     World.Owner.Status.Hunger = 63.375f;
     World.Owner.Status.Thirst = 13.625f;
@@ -29,6 +30,7 @@ bool FWorldRoundTrip::RunTest(const FString&)
     TestEqual(TEXT("View"), Loaded.Owner.View, FRotator(-12, 175, 0));
     TestTrue(TEXT("Reload again"), Loaded.Decode(Json, World.Id, World.OwnerId));
     TestEqual(TEXT("Health"), Loaded.Owner.Status.Health, 75);
+    TestTrue(TEXT("Continuous contact survives reload"), Loaded.Owner.ContactingEnemies == TArray<int32>({0, 2}));
     TestTrue(TEXT("Exact stamina"), Loaded.Owner.Status.Stamina == 42.125f);
     TestTrue(TEXT("Exact hunger"), Loaded.Owner.Status.Hunger == 63.375f);
     TestTrue(TEXT("Exact thirst"), Loaded.Owner.Status.Thirst == 13.625f);

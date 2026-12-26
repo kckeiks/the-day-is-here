@@ -112,16 +112,26 @@ void APlaygroundPlayerController::PawnLeavingGame()
     Super::PawnLeavingGame();
 }
 
-static FSurvivorSave CaptureSurvivor(const APlaygroundCharacter& Pawn, const APlayerController& PC)
+static FSurvivorSave CaptureSurvivor(APlaygroundCharacter& Pawn, const APlayerController& PC)
 {
-    return {Pawn.GetActorLocation(), PC.GetControlRotation(), Pawn.IsDead(), Pawn.GetSurvivorStatus()};
+    FSurvivorSave State{Pawn.GetActorLocation(), PC.GetControlRotation(), Pawn.IsDead(), Pawn.GetSurvivorStatus(), {}};
+    for (TActorIterator<APlaygroundEnemy> It(Pawn.GetWorld()); It; ++It)
+        if (It->HasContinuousContact(Pawn)) State.ContactingEnemies.Add(It->GetEncounterId());
+    return State;
+}
+
+static void RestoreSurvivorContacts(APlaygroundCharacter& Pawn, const FSurvivorSave& State)
+{
+    if (State.ContactingEnemies.IsEmpty() || Pawn.IsDead()) return;
+    for (TActorIterator<APlaygroundEnemy> It(Pawn.GetWorld()); It; ++It)
+        if (State.ContactingEnemies.Contains(It->GetEncounterId())) It->RestoreContact(Pawn);
 }
 
 void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
 {
     const FString Key = GuestKey(Guest);
     if (Key.IsEmpty() || !IsValid(Guest->GetPawn())) return;
-    const auto* Pawn = Cast<APlaygroundCharacter>(Guest->GetPawn());
+    auto* Pawn = Cast<APlaygroundCharacter>(Guest->GetPawn());
     if (!Pawn) return;
     const auto State = CaptureSurvivor(*Pawn, *Guest);
     ActiveWorld.Guests.Add(Key, State);
@@ -152,7 +162,7 @@ bool APlaygroundGameMode::SaveWorld()
     for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         auto* PC = It->Get();
-        const auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+        auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
         if (!Pawn) return false;
         const auto State = CaptureSurvivor(*Pawn, *PC);
         if (PC->IsLocalPlayerController())
@@ -200,6 +210,7 @@ bool APlaygroundGameMode::LoadWorld(FGuid Id)
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         It->RestorePosition(Loaded.Zombies.FindChecked(It->GetEncounterId()));
     Pawn->RestoreSurvivor(Location, SavedOwner.View, SavedOwner.bDead, SavedOwner.Status);
+    RestoreSurvivorContacts(*Pawn, SavedOwner);
     ActiveWorld = MoveTemp(Loaded);
     return true;
 }
@@ -226,6 +237,9 @@ void APlaygroundGameMode::RestartPlayer(AController* Player)
 
     auto* Pawn = CastChecked<APlaygroundCharacter>(PC->GetPawn());
     Pawn->RestoreSurvivor(Pawn->GetActorLocation(), Saved->View, Saved->bDead, Saved->Status);
+    RestoreSurvivorContacts(*Pawn, *Saved);
+    // The controller can restore view pitch even if the new pawn has not arrived yet.
+    PC->ClientSetRotation(Saved->View, true);
     UE_LOG(LogTemp, Display, TEXT("Guest return %s at %s view %s"), bClear ? TEXT("clear") : TEXT("fallback"),
         *PC->GetPawn()->GetActorLocation().ToString(), *Saved->View.ToString());
     ActiveWorld.Guests.Remove(Key);
@@ -296,6 +310,12 @@ void APlaygroundGameMode::ResetEncounter(bool bNewWorld)
         Players[I]->ReturnToStart(*ArenaStarts[I], bNewWorld);
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         It->ResetEncounter();
+    // Returning guests use a safe start after a reset and keep their survivor state.
+    for (auto& Guest : ActiveWorld.Guests)
+    {
+        Guest.Value.Location = FVector::ZeroVector;
+        Guest.Value.ContactingEnemies.Reset();
+    }
 }
 
 void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scale)

@@ -18,6 +18,9 @@ struct FSurvivorStatus
     GENERATED_BODY()
 
     static constexpr int32 SlotCount = 3;
+    static constexpr float HealthRecoveryDelay = 10.f;
+    static constexpr float HealthRecoveryInterval = 5.f;
+    static constexpr float FirstRecoveryIn = HealthRecoveryDelay + HealthRecoveryInterval;
     UPROPERTY() int32 Health = 100;
     UPROPERTY() float Stamina = 100.f;
     UPROPERTY() float Hunger = 100.f;

@@ -37,7 +37,7 @@ void FSurvivorStatus::Advance(float DeltaSeconds, bool bSprinting)
         while (HealthRecoveryIn <= 0.f && Health < 100)
         {
             ++Health;
-            HealthRecoveryIn += 5.f;
+            HealthRecoveryIn += HealthRecoveryInterval;
         }
         if (Health == 100) HealthRecoveryIn = 0.f;
     }
@@ -66,7 +66,7 @@ bool FSurvivorStatus::IsValidForLifeState(bool bDead) const
     };
     if (Health < 0 || Health > 100 || (Health == 0) != bDead
         || !InRange(Stamina, 100.f) || !InRange(Hunger, 100.f) || !InRange(Thirst, 100.f)
-        || !InRange(HealthRecoveryIn, 15.f) || !InRange(StaminaRecoveryIn, 1.f)
+        || !InRange(HealthRecoveryIn, FirstRecoveryIn) || !InRange(StaminaRecoveryIn, 1.f)
         || Slots.Num() != SlotCount || (SelectedSlot != INDEX_NONE && !Slots.IsValidIndex(SelectedSlot)))
     {
         return false;

@@ -12,6 +12,7 @@ struct FSurvivorSave
     UPROPERTY() FRotator View = FRotator::ZeroRotator;
     UPROPERTY() bool bDead = false;
     UPROPERTY() FSurvivorStatus Status;
+    UPROPERTY() TArray<int32> ContactingEnemies;
 };
 
 USTRUCT()

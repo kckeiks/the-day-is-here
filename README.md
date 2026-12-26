@@ -66,9 +66,9 @@ Three red enemies chase the nearest player they can see and reach. Tall walls bl
 
 Break sight behind the long barrier and double back. Zombies check where they last saw you, follow your observed direction if there is room, then search nearby corners. With no trail they wander, pausing between destinations. For repeatable playtests, launch the host with `-ZombieSeed=61`.
 
-Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). The host checks contact and shares deaths with everyone, including late joiners. Dead players cannot move and enemies ignore them.
+Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). The host applies 25 damage each time an enemy enters contact with a living survivor and shares deaths with everyone, including late joiners. Dead players cannot move and enemies ignore them.
 
-Click **Respawn** in the center of the death screen or press **R** to respawn, even if everyone died. The server picks a clear start away from enemies. The host or solo player can press **F8** to return everyone and all three enemies to their starting positions. This also clears disconnected guests' saved positions for this encounter.
+Click **Respawn** in the center of the death screen or press **R** to respawn, even if everyone died. The server picks a clear start away from enemies. The host or solo player can press **F8** to return everyone and all three enemies to their starting positions. Disconnected guests return at a safe start with their saved meters and supplies.
 
 See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) and [death and respawn checks](.scratch/first-playable/TEST-RECORD-07-08.md) for the two-process tests.
 
@@ -91,7 +91,7 @@ Extract the same **Win64 Development** ZIP on both PCs. Open **TheDayIsHere.exe*
 - **Join Friend** checks for compatible games hosted by your Steam friends. Sign in to separate Steam accounts before launch. Click **Join** beside the host. Use **Refresh** if Steam just updated its presence. **Rejoin Last Session** looks up the last host's current game. The host can also use **Invite Steam Friend** if game activity is hidden. Accept via Shift+Tab while this game is already running.
 - **Settings** lets you cycle field of view and frame limit. **Quit** exits. Joining a different world or quitting discards unsaved world progress.
 
-**Leave Game** removes the guest when the host detects the disconnect. Returning with the same Steam account restores position and view, even after a display name change. A blocked spot sends the guest to a free arena start. The host can stop and resume hosting in the same world. Guest records expire when that world closes. Rejoin Last Session remembers the host across launches but cannot recover a closed world.
+**Leave Game** removes the guest when the host detects the disconnect. Returning with the same Steam account restores position and view, even after a display name change. A blocked spot sends the guest to a free arena start. The host can stop and resume hosting in the same world. World saves preserve guest records across application restarts. Rejoin Last Session remembers the host across launches. The host loads the world before hosting it again.
 
 Steam App ID **480** is shared for development and can appear as Spacewar. The game checks the project and protocol marker, lobby flags and friendship. The development package is shared privately. Steam does not update it. Direct LAN launchers bypass Steam. The editor retains the IP driver.
 

@@ -79,14 +79,14 @@ void APlaygroundHUD::DrawHUD()
     }
 }
 
-void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bool bCompact)
+void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bool bDead)
 {
     const auto& Status = Survivor.GetSurvivorStatus();
     const auto* Player = Survivor.GetPlayerState();
     constexpr float Left = 24.f;
     constexpr float Width = 208.f;
-    float Row = bCompact ? 24.f : 80.f;
-    DrawRect(FLinearColor(0, 0, 0, .76f), Left - 8, Row - 6, Width + 16, bCompact ? 61.f : 226.f);
+    float Row = bDead ? 24.f : 80.f;
+    DrawRect(FLinearColor(0, 0, 0, .76f), Left - 8, Row - 6, Width + 16, 226.f);
     DrawText(Player ? SurvivorName(*Player) : TEXT("Survivor"), Survivor.GetPlayerColor(), Left, Row);
     Row += 22;
     const auto Meter = [this, &Row](const TCHAR* Label, float Value, FLinearColor Color)
@@ -98,7 +98,6 @@ void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bo
         Row += 29;
     };
     Meter(TEXT("Health"), Survivor.IsDead() ? 0.f : Status.Health, FLinearColor(.89f, .24f, .24f));
-    if (bCompact) return;
     Meter(TEXT("Stamina"), Status.Stamina, FLinearColor(.39f, .84f, .46f));
     Meter(TEXT("Hunger"), Status.Hunger, FLinearColor(.94f, .65f, .28f));
     Meter(TEXT("Thirst"), Status.Thirst, FLinearColor(.32f, .71f, 1.f));
@@ -110,7 +109,7 @@ void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bo
             bSelected ? TEXT("  (selected)") : TEXT("")), FLinearColor::White, Left, Row);
         Row += 20;
     }
-    if (Status.CanConsume())
+    if (!bDead && Status.CanConsume())
         DrawText(Status.SelectedSupply() == EStarterSupply::Food ? TEXT("E   Eat food") : TEXT("E   Drink"),
             FLinearColor::White, Left, Row);
 }
@@ -118,8 +117,16 @@ void APlaygroundHUD::DrawSurvivorStatus(const APlaygroundCharacter& Survivor, bo
 void APlaygroundHUD::DrawTeammates(const APlayerController& Local, bool bShowWorldLabels)
 {
     const AGameStateBase* State = GetWorld()->GetGameState();
-    if (!State) return;
-    float Row = 24.f;
+    if (!State || !Local.PlayerState || GetNetMode() == NM_Standalone) return;
+    const TCHAR* Role = GetNetMode() == NM_ListenServer ? TEXT("Host") : TEXT("Guest");
+    const FString Session = FString::Printf(TEXT("%s  |  Player %d  |  Connected: %d"),
+        Role, Local.PlayerState->GetPlayerId(), State->PlayerArray.Num());
+    const float Right = Canvas->ClipX - 24.f;
+    float Width, Height;
+    GetTextSize(Session, Width, Height);
+    DrawRect(FLinearColor(0, 0, 0, .76f), Right - Width - 8, 22, Width + 16, Height + 4);
+    DrawText(Session, FLinearColor::White, Right - Width, 24);
+    float Row = 32.f + Height;
     for (const APlayerState* Other : State->PlayerArray)
     {
         if (!Other || Other == Local.PlayerState) continue;
@@ -129,7 +136,6 @@ void APlaygroundHUD::DrawTeammates(const APlayerController& Local, bool bShowWor
         const FString Entry = FString::Printf(TEXT("%s  |  %s"), *Name, Pawn->IsDead() ? TEXT("Dead") : TEXT("Alive"));
         float EntryWidth, EntryHeight;
         GetTextSize(Entry, EntryWidth, EntryHeight);
-        const float Right = Canvas->ClipX - 24.f;
         DrawRect(FLinearColor(0, 0, 0, .76f), Right - EntryWidth - 8, Row - 2, EntryWidth + 16, EntryHeight + 4);
         DrawText(Entry, Pawn->GetPlayerColor(), Right - EntryWidth, Row);
         Row += EntryHeight + 8;
@@ -137,10 +143,10 @@ void APlaygroundHUD::DrawTeammates(const APlayerController& Local, bool bShowWor
         FVector2D Screen;
         if (Local.ProjectWorldLocationToScreen(Pawn->GetActorLocation() + FVector(0, 0, 110), Screen, true))
         {
-            float Width, Height;
-            GetTextSize(Name, Width, Height);
-            DrawRect(FLinearColor(0, 0, 0, .7f), Screen.X - Width / 2 - 5, Screen.Y - 2, Width + 10, Height + 4);
-            DrawText(Name, Pawn->GetPlayerColor(), Screen.X - Width / 2, Screen.Y);
+            float LabelWidth, LabelHeight;
+            GetTextSize(Name, LabelWidth, LabelHeight);
+            DrawRect(FLinearColor(0, 0, 0, .7f), Screen.X - LabelWidth / 2 - 5, Screen.Y - 2, LabelWidth + 10, LabelHeight + 4);
+            DrawText(Name, Pawn->GetPlayerColor(), Screen.X - LabelWidth / 2, Screen.Y);
         }
     }
 }
