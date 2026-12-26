@@ -1,6 +1,7 @@
 #if UE_BUILD_DEVELOPMENT
 #include "PlaygroundCharacter.h"
 #include "PlaygroundEnemy.h"
+#include "PlaygroundHUD.h"
 #include "PlaygroundGameMode.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -64,11 +65,16 @@ void APlaygroundGameState::RunEncounterTest()
             break;
         case EStep::Respawn:
             if (Server ? ++Wait < 10 : Host->IsDead()) return;
-            Press(EKeys::R);
-            Step = EStep::Alive;
+            if (auto* HUD = Cast<APlaygroundHUD>(PC->GetHUD()))
+            {
+                if (!PC->bShowMouseCursor || !PC->bEnableClickEvents) return;
+                HUD->NotifyHitBoxClick(TEXT("Respawn"));
+                Step = EStep::Alive;
+            }
             break;
         case EStep::Alive:
-            if (!Alive || FVector::Dist2D(Host->GetActorLocation(), FVector(-1300,-1300,0)) > 5
+            if (!Alive || PC->bShowMouseCursor || PC->bEnableClickEvents
+                || FVector::Dist2D(Host->GetActorLocation(), FVector(-1300,-1300,0)) > 5
                 || FVector::Dist2D(Guest->GetActorLocation(), FVector(-1300,1300,0)) > 5) return;
             Press(EKeys::R); // A second request while alive must be harmless.
             UE_LOG(LogTemp, Display, TEXT("Encounter both respawned"));

@@ -14,7 +14,7 @@ THE DAY IS HERE    /    PLAYTEST 08
    player. Break sight and double back. Watch them check your last
    route, search nearby corners, then wander. Contact kills you.
 7. Let each player die. Check the other player sees the death and
-   enemies switch targets. Press R to respawn. Try again after both
+   enemies switch targets. Click Respawn or press R. Try again after both
    players die. The host can press F8 to reset the whole encounter.
 
 Esc opens or closes the menu. Solo pauses. Online play keeps running.

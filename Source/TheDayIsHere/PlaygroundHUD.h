@@ -11,6 +11,7 @@ class THEDAYISHERE_API APlaygroundHUD : public AHUD
 
 public:
     virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
     void SetMenu(bool bOpen);
@@ -22,6 +23,13 @@ private:
     enum class EPage { Home, Friends, Settings };
     EPage Page = EPage::Home;
     bool bMenu = false;
+    bool bCursorActive = false;
+    void UpdateCursor();
+    void DrawDeathScreen();
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UTexture2D> DeathBackground;
+
     bool bStarted = false;
     bool bPausedHere = false;
     int32 FirstHost = 0;

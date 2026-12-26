@@ -15,6 +15,7 @@ public:
     APlaygroundCharacter(const FObjectInitializer& ObjectInitializer);
     bool IsDead() const { return ActiveDeath != 0; }
     void Die();
+    void RequestRespawn();
     void ReturnToStart(const AActor& Start);
 
     UFUNCTION(Server, Reliable)
@@ -33,7 +34,6 @@ private:
     uint32 ActiveDeath = 0; // Zero while alive, otherwise the death shown to this player.
 
     uint32 DeathCount = 0;
-    void RequestRespawn();
 
     UFUNCTION()
     void ApplyLifeState();

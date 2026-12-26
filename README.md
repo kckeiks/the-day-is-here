@@ -28,6 +28,7 @@ For an existing checkout use `git pull` and `git lfs pull`. Unreal binary assets
 | Folder | Contents |
 | --- | --- |
 | [Content/UI/MainMenu](Content/UI/MainMenu) | `PortlandTitle.png` is the in-game background with the title included. |
+| [Content/UI/DeathScreen](Content/UI/DeathScreen) | The PNG includes the Respawn button. Its clickable area follows the artwork as the window resizes. |
 | [Source](Source) and [Config](Config) | Unreal C++ code, build rules and game settings. |
 | [Scripts](Scripts) | Build tools, launchers and playtest instructions. |
 | `Artifacts/` and `Saved/` | Local builds, ZIPs, logs and screenshots. Git ignores these folders. |
@@ -61,7 +62,7 @@ Break sight behind the long barrier and double back. Zombies check where they la
 
 Enemies move at 560 cm/s, faster than walking (450) and 20% slower than sprinting (700). The host checks contact and shares deaths with everyone, including late joiners. Dead players cannot move and enemies ignore them.
 
-Press **R** after death to respawn, even if everyone died. The server picks a clear start away from enemies. The host or solo player can press **F8** to return everyone and all three enemies to their starting positions. This also clears disconnected guests' saved positions for this encounter.
+Click **Respawn** in the center of the death screen or press **R** to respawn, even if everyone died. The server picks a clear start away from enemies. The host or solo player can press **F8** to return everyone and all three enemies to their starting positions. This also clears disconnected guests' saved positions for this encounter.
 
 See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) and [death and respawn checks](.scratch/first-playable/TEST-RECORD-07-08.md) for the two-process tests.
 

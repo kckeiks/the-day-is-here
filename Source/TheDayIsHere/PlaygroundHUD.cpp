@@ -11,6 +11,8 @@
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
 #include "Misc/ConfigCacheIni.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
@@ -35,9 +37,8 @@ void APlaygroundHUD::DrawHUD()
     const auto* Self = Local ? Cast<APlaygroundCharacter>(Local->GetPawn()) : nullptr;
     if (Self && Self->IsDead())
     {
-        DrawRect(FLinearColor(.08f, .005f, .01f, .84f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-        DrawText(TEXT("YOU DIED"), FLinearColor::White, X - 80, Y - 62, nullptr, 3);
-        DrawText(TEXT("Press R to respawn"), FLinearColor::White, X - 80, Y, nullptr, 1.5f);
+        DrawDeathScreen();
+        return;
     }
     else
     {
@@ -86,9 +87,108 @@ void APlaygroundHUD::DrawHUD()
     }
 }
 
+void APlaygroundHUD::DrawDeathScreen()
+{
+    const float W = Canvas->ClipX, H = Canvas->ClipY;
+    if (W <= 0 || H <= 0) return;
+    DrawRect(FLinearColor(.035f, .004f, .007f, 1), 0, 0, W, H);
+    // In the 1672 x 941 artwork the painted button spans (641,510) to (1031,588).
+    // Anchor the art and hit box together, preserving the title on extreme aspect ratios.
+    const FVector2D Center(W / 2, H / 2);
+    const float Scale = FMath::Min(FMath::Max(W / 1672.f, H / 784.f), FMath::Min(W / 700.f, H / 580.f));
+    const FVector2D Size(390 * Scale, 78 * Scale);
+    const FVector2D Pos = Center - Size / 2;
+    if (DeathBackground)
+    {
+        DrawTexture(DeathBackground, Center.X - 836*Scale, Center.Y - 549*Scale,
+            1672*Scale, 941*Scale, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
+    }
+    else
+    {
+        DrawRect(FLinearColor(.24f,.02f,.02f), Pos.X, Pos.Y, Size.X, Size.Y);
+        auto Label = [&](const TCHAR* Text, float Offset)
+        {
+            FCanvasTextItem Item(Center + FVector2D(0, Offset*Scale), FText::FromString(Text),
+                FSlateFontInfo(GEngine->GetMediumFont(), 26*Scale, TEXT("Bold")), FLinearColor::White);
+            Item.bCentreX = Item.bCentreY = true;
+            Canvas->DrawItem(Item);
+        };
+        Label(TEXT("YOU DIED"), -110);
+        Label(TEXT("Respawn"), 0);
+    }
+
+    float MX, MY;
+    if (GetOwningPlayerController()->GetMousePosition(MX, MY)
+        && MX >= Pos.X && MX < Pos.X + Size.X && MY >= Pos.Y && MY < Pos.Y + Size.Y)
+    {
+        DrawRect(FLinearColor(1,.32f,.22f,.12f), Pos.X, Pos.Y, Size.X, Size.Y);
+    }
+    AddHitBox(Pos, Size, TEXT("Respawn"), true);
+}
+
+void APlaygroundHUD::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    UpdateCursor();
+}
+
+void APlaygroundHUD::UpdateCursor()
+{
+    auto* PC = GetOwningPlayerController();
+    if (!PC) return;
+    const auto* Self = Cast<APlaygroundCharacter>(PC->GetPawn());
+    const bool Show = bMenu || (Self && Self->IsDead());
+    if (Show == bCursorActive) return;
+    bCursorActive = Show;
+    PC->bShowMouseCursor = PC->bEnableClickEvents = Show;
+    PC->SetIgnoreLookInput(Show);
+    PC->SetIgnoreMoveInput(Show);
+    if (Show)
+    {
+        PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+        PC->FlushPressedKeys();
+    }
+    else PC->SetInputMode(FInputModeGameOnly());
+}
+
 void APlaygroundHUD::BeginPlay()
 {
     Super::BeginPlay();
+    const FString ImagePath = FPaths::ProjectContentDir() / TEXT("UI/DeathScreen/DeathScreen.png");
+    DeathBackground = FImageUtils::ImportFileAsTexture2D(ImagePath);
+    if (!DeathBackground) UE_LOG(LogTemp, Warning, TEXT("Death artwork unavailable at %s"), *ImagePath);
+#if UE_BUILD_DEVELOPMENT
+    if (FApp::IsUnattended() && GetNetMode() == NM_Standalone
+        && FParse::Param(FCommandLine::Get(), TEXT("TestDeathScreen")))
+    {
+        FTimerHandle Sample;
+        GetWorldTimerManager().SetTimer(Sample, FTimerDelegate::CreateWeakLambda(this, [this, Step = 0]() mutable
+        {
+            auto* PC = GetOwningPlayerController();
+            auto* Self = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+            if (!Self || !DeathBackground || Step >= 3) return;
+            if (Step == 0 && Self->IsDead() && GetHitBoxWithName(TEXT("Respawn")))
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(
+                    FPaths::ProjectSavedDir() / TEXT("DeathScreen.png")), false, false);
+                ++Step;
+            }
+            else if (Step == 1 && !FScreenshotRequest::IsScreenshotRequested())
+            {
+                int32 W, H;
+                PC->GetViewportSize(W, H);
+                if (PC->bShowMouseCursor && PC->bEnableClickEvents
+                    && !UpdateAndDispatchHitBoxClickEvents(FVector2D(1, 1), IE_Pressed)
+                    && UpdateAndDispatchHitBoxClickEvents(FVector2D(W/2, H/2), IE_Pressed)) ++Step;
+            }
+            else if (Step == 2 && !Self->IsDead() && !PC->bShowMouseCursor && !GetHitBoxWithName(TEXT("Respawn")))
+            {
+                UE_LOG(LogTemp, Display, TEXT("Death screen center click passed"));
+                ++Step;
+            }
+        }), .25f, true);
+    }
+#endif
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
     if (!Game || !Game->IsSteamPlay()) return;
     auto* PC = GetOwningPlayerController();
@@ -112,13 +212,9 @@ void APlaygroundHUD::SetMenu(bool bOpen)
     if (!PC || bMenu == bOpen) return;
     bMenu = bOpen;
     Page = EPage::Home;
-    PC->bShowMouseCursor = PC->bEnableClickEvents = bMenu;
-    PC->SetIgnoreLookInput(bMenu);
-    PC->SetIgnoreMoveInput(bMenu);
+    UpdateCursor();
     if (bMenu)
     {
-        PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
-        PC->FlushPressedKeys();
         bPausedHere = GetNetMode() == NM_Standalone && GetGameInstance<UPlaygroundGameInstance>()->IsIdle() && PC->SetPause(true);
     }
     else
@@ -127,7 +223,6 @@ void APlaygroundHUD::SetMenu(bool bOpen)
         MenuBackground = nullptr;
         if (bPausedHere) PC->SetPause(false);
         bPausedHere = false;
-        PC->SetInputMode(FInputModeGameOnly());
     }
     UE_LOG(LogTemp, Display, TEXT("Playground menu open=%d paused=%d mode=%d"), bMenu, GetWorld()->IsPaused(), int32(GetNetMode()));
 }
@@ -140,7 +235,13 @@ void APlaygroundHUD::ToggleMenu()
 
 void APlaygroundHUD::NotifyHitBoxClick(FName Key)
 {
-    if (!bMenu) return;
+    if (!bMenu)
+    {
+        if (Key == "Respawn")
+            if (auto* Self = Cast<APlaygroundCharacter>(GetOwningPlayerController()->GetPawn()))
+                Self->RequestRespawn();
+        return;
+    }
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
     if (Key == "Resume") SetMenu(false);
     else if (Key == "Host") Game->HostSteam();
