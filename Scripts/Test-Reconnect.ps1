@@ -8,11 +8,7 @@ $common = '-NoSteam -DirectLAN -nullrhi -unattended -nosound'
 $server = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList (
     "/Engine/Maps/Entry?listen -multihome=127.0.0.1 -port=$Port $common -TestReconnect -seconds=50 " +
     "-abslog=`"$logs\Host.log`" -ExecCmds=`"t.MaxFPS 45,Playground.TestReconnect`"")
-$deadline = (Get-Date).AddSeconds(120)
-while (!(Test-Path "$logs\Host.log") -or !(Select-String -Path "$logs\Host.log" -Pattern "IpNetDriver listening on port $Port" -Quiet)) {
-    if ($server.HasExited -or (Get-Date) -gt $deadline) { throw 'Host did not start listening' }
-    Start-Sleep -Milliseconds 250
-}
+& "$PSScriptRoot\Wait-HostLog.ps1" $server "$logs\Host.log" "IpNetDriver listening on port $Port"
 foreach ($cycle in 1..3) {
     if ($server.HasExited) { throw 'Host exited early' }
     $client = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList (

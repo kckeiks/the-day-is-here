@@ -123,13 +123,13 @@ void APlaygroundCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APlaygroundCharacter, bIsMantling);
     DOREPLIFETIME(APlaygroundCharacter, ColorIndex);
-    DOREPLIFETIME(APlaygroundCharacter, bDead);
+    DOREPLIFETIME(APlaygroundCharacter, ActiveDeath);
 }
 
 void APlaygroundCharacter::Die()
 {
-    if (!HasAuthority() || bDead) return;
-    bDead = true;
+    if (!HasAuthority() || IsDead()) return;
+    ActiveDeath = ++DeathCount;
     bIsMantling = false;
     ApplyLifeState();
     ForceNetUpdate();
@@ -141,16 +141,21 @@ void APlaygroundCharacter::ApplyLifeState()
     StopSprint();
     ConsumeMovementInputVector();
     GetCharacterMovement()->StopMovementImmediately();
-    if (bDead) GetCharacterMovement()->DisableMovement();
+    if (IsDead()) GetCharacterMovement()->DisableMovement();
     else GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-    SetActorEnableCollision(!bDead);
-    for (const auto& Part : BodyParts) Part->SetVisibility(!bDead);
-    for (const auto& Part : LimbParts) Part->SetVisibility(!bDead);
+    SetActorEnableCollision(!IsDead());
+    for (const auto& Part : BodyParts) Part->SetVisibility(!IsDead());
+    for (const auto& Part : LimbParts) Part->SetVisibility(!IsDead());
 }
 
-void APlaygroundCharacter::ServerRespawn_Implementation()
+void APlaygroundCharacter::RequestRespawn()
 {
-    if (!bDead || !Controller) return;
+    if (IsDead()) ServerRespawn(ActiveDeath);
+}
+
+void APlaygroundCharacter::ServerRespawn_Implementation(uint32 ObservedDeath)
+{
+    if (!IsDead() || ObservedDeath != ActiveDeath || !Controller) return;
     if (auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>())
         Mode->Respawn(*this);
 }
@@ -166,7 +171,7 @@ void APlaygroundCharacter::ReturnToStart(const AActor& Start)
 {
     if (!HasAuthority() || !Controller) return;
     const FRotator View = Start.GetActorRotation();
-    bDead = false;
+    ActiveDeath = 0;
     bIsMantling = false;
     TeleportTo(Start.GetActorLocation(), View, false, true);
     Controller->SetControlRotation(View);
@@ -180,7 +185,7 @@ void APlaygroundCharacter::ClientReturnToStart_Implementation(FVector Location, 
 {
     TeleportTo(Location, View, false, true);
     if (Controller) Controller->SetControlRotation(View);
-    if (!bDead) ApplyLifeState();
+    if (!IsDead()) ApplyLifeState();
 }
 
 void APlaygroundCharacter::Tick(float DeltaSeconds)
@@ -202,7 +207,7 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
         PlayerInputComponent->BindKey(EKeys::F6, IE_Pressed, Game, &UPlaygroundGameInstance::ShowSteamFriends);
         PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, Game, &UPlaygroundGameInstance::LeaveSteam);
     }
-    PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ThisClass::ServerRespawn);
+    PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ThisClass::RequestRespawn);
     if (HasAuthority()) PlayerInputComponent->BindKey(EKeys::F8, IE_Pressed, this, &ThisClass::ResetEncounter);
     PlayerInputComponent->BindAxis("MoveForward", this, &APlaygroundCharacter::MoveForward);
     PlayerInputComponent->BindAxis("MoveRight", this, &APlaygroundCharacter::MoveRight);
@@ -216,17 +221,17 @@ void APlaygroundCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 
 void APlaygroundCharacter::MoveForward(float Value)
 {
-    if (!bDead && !bIsMantling) AddMovementInput(GetActorForwardVector(), Value);
+    if (!IsDead() && !bIsMantling) AddMovementInput(GetActorForwardVector(), Value);
 }
 
 void APlaygroundCharacter::MoveRight(float Value)
 {
-    if (!bDead && !bIsMantling) AddMovementInput(GetActorRightVector(), Value);
+    if (!IsDead() && !bIsMantling) AddMovementInput(GetActorRightVector(), Value);
 }
 
 void APlaygroundCharacter::StartSprint()
 {
-    if (!bDead) CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = true;
+    if (!IsDead()) CastChecked<UPlaygroundMovement>(GetCharacterMovement())->bWantsSprint = true;
 }
 
 void APlaygroundCharacter::StopSprint()
@@ -236,7 +241,7 @@ void APlaygroundCharacter::StopSprint()
 
 void APlaygroundCharacter::JumpOrMantle()
 {
-    if (bDead || bIsMantling) return;
+    if (IsDead() || bIsMantling) return;
 
     if (HasAuthority())
     {
@@ -340,7 +345,7 @@ bool APlaygroundCharacter::FindMantleTarget(FVector& OutLift, FVector& OutEnd) c
 
 bool APlaygroundCharacter::TryStartMantle()
 {
-    if (bDead || !HasAuthority()) return false;
+    if (IsDead() || !HasAuthority()) return false;
     FVector Lift, End;
     if (!FindMantleTarget(Lift, End)) return false;
 

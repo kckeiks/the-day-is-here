@@ -34,7 +34,7 @@ void APlaygroundGameMode::StartPlay()
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Starts); ++Index)
     {
         auto* Enemy = GetWorld()->SpawnActor<APlaygroundEnemy>(Starts[Index], FRotator(0, 180, 0));
-        if (ensure(Enemy)) Enemy->SetChaseSlot(Index);
+        if (ensure(Enemy)) Enemy->InitializeEncounter(Index);
     }
 }
 
@@ -238,7 +238,7 @@ void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scal
     const FVector Half = Scale * 50;
     if (HasAuthority() && Position.Z + Half.Z > 0 && Position.Z - Half.Z < 190)
     {
-        const FVector Pad(Half.X + 36, Half.Y + 36, 1);
+        const FVector Pad(Half.X + APlaygroundEnemy::BodyRadius, Half.Y + APlaygroundEnemy::BodyRadius, 1);
         const FVector Center(Position.X, Position.Y, 0);
         Obstacles.Emplace(Center - Pad, Center + Pad);
     }

@@ -13,12 +13,12 @@ class THEDAYISHERE_API APlaygroundCharacter : public ACharacter
 
 public:
     APlaygroundCharacter(const FObjectInitializer& ObjectInitializer);
-    bool IsDead() const { return bDead; }
+    bool IsDead() const { return ActiveDeath != 0; }
     void Die();
     void ReturnToStart(const AActor& Start);
 
     UFUNCTION(Server, Reliable)
-    void ServerRespawn();
+    void ServerRespawn(uint32 ObservedDeath);
 
     FLinearColor GetPlayerColor() const;
     virtual void Tick(float DeltaSeconds) override;
@@ -30,7 +30,10 @@ protected:
 
 private:
     UPROPERTY(ReplicatedUsing=ApplyLifeState)
-    bool bDead = false;
+    uint32 ActiveDeath = 0; // Zero while alive, otherwise the death shown to this player.
+
+    uint32 DeathCount = 0;
+    void RequestRespawn();
 
     UFUNCTION()
     void ApplyLifeState();

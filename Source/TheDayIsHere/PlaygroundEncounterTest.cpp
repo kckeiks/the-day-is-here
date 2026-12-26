@@ -70,7 +70,7 @@ void APlaygroundGameState::RunEncounterTest()
         case EStep::Alive:
             if (!Alive || FVector::Dist2D(Host->GetActorLocation(), FVector(-1300,-1300,0)) > 5
                 || FVector::Dist2D(Guest->GetActorLocation(), FVector(-1300,1300,0)) > 5) return;
-            Local->ServerRespawn(); // A second request while alive must be harmless.
+            Press(EKeys::R); // A second request while alive must be harmless.
             UE_LOG(LogTemp, Display, TEXT("Encounter both respawned"));
             Wait = 0;
             Step = EStep::Repeat;
@@ -85,6 +85,7 @@ void APlaygroundGameState::RunEncounterTest()
             if (!Wiped) return;
             UE_LOG(LogTemp, Display, TEXT("Encounter second deaths"));
             Wait = 0;
+            Local->ServerRespawn(1); // Delayed request for the first death must not clear the second.
             if (!Server) Press(EKeys::F8);
             Step = EStep::Revive;
             break;

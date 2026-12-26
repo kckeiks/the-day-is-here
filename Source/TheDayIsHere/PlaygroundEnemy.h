@@ -13,7 +13,9 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     void ResetEncounter();
-    void SetChaseSlot(int32 Index);
+    void InitializeEncounter(int32 Index);
+    static constexpr double BodyRadius = 36;
+    static constexpr double BodyHeight = 179;
 
 private:
     friend class APlaygroundGameState;
@@ -40,6 +42,9 @@ private:
     TObjectPtr<USceneComponent> Body;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+    UFUNCTION(NetMulticast, Reliable)
+    void SnapToStart(FVector Location, FRotator Rotation);
 
     FTransform InitialTransform;
     FVector ApproachOffset = FVector::ZeroVector;

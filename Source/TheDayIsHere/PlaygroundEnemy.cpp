@@ -55,7 +55,7 @@ void APlaygroundEnemy::BeginPlay()
             Material->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Colors[I]));
 }
 
-void APlaygroundEnemy::SetChaseSlot(int32 Index)
+void APlaygroundEnemy::InitializeEncounter(int32 Index)
 {
     InitialTransform = GetActorTransform();
     int32 Seed = FMath::Rand();
@@ -67,13 +67,20 @@ void APlaygroundEnemy::SetChaseSlot(int32 Index)
 
 void APlaygroundEnemy::ResetEncounter()
 {
-    SetActorTransform(InitialTransform);
-    LastPosition = GetActorLocation();
+    SnapToStart(InitialTransform.GetLocation(), InitialTransform.Rotator());
     Random.Reset();
     PreviousStop.Reset();
     Checked.Reset();
     StartRoaming();
     ForceNetUpdate();
+}
+
+void APlaygroundEnemy::SnapToStart_Implementation(FVector Location, FRotator Rotation)
+{
+    SetActorLocationAndRotation(Location, Rotation);
+    LastPosition = Location;
+    Body->SetRelativeLocation(FVector::ZeroVector);
+    Stride = 0;
 }
 
 void APlaygroundEnemy::Chase(float DeltaSeconds)
@@ -95,8 +102,8 @@ void APlaygroundEnemy::Chase(float DeltaSeconds)
         const auto* Capsule = Player->GetCapsuleComponent();
         const FVector Center = Player->GetActorLocation();
         const double Half = Capsule->GetScaledCapsuleHalfHeight();
-        if (bLethalContact && Center.Z - Half <= Here.Z + 179 && Center.Z + Half >= Here.Z
-            && FVector::Dist2D(Here, Center) <= 36 + Capsule->GetScaledCapsuleRadius())
+        if (bLethalContact && Center.Z - Half <= Here.Z + BodyHeight && Center.Z + Half >= Here.Z
+            && FVector::Dist2D(Here, Center) <= BodyRadius + Capsule->GetScaledCapsuleRadius())
         {
             Player->Die();
             continue;
@@ -111,7 +118,7 @@ void APlaygroundEnemy::Chase(float DeltaSeconds)
         if (Player == WitnessedPawn.Get()) TrailValid = false;
         // Ground chasers cannot reach a player whose feet are above their head.
         const double Feet = Player->GetActorLocation().Z - Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-        if (Feet > Here.Z + 179.) continue;
+        if (Feet > Here.Z + BodyHeight) continue;
         FVector Candidate, Spot;
         if (Arena->FindChaseWaypoint(Here, Player->GetActorLocation(), ApproachOffset, Candidate, Spot))
         {
