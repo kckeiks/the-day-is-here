@@ -16,6 +16,7 @@ class THEDAYISHERE_API UPlaygroundGameInstance : public UGameInstance
 public:
     virtual void Init() override;
     virtual void Shutdown() override;
+    const FString& GetLocalProfile() const { return LocalProfile; }
     bool IsSteamPlay() const { return bSteamPlay; }
     bool CanAdmit(const FString& Address, const FUniqueNetIdRepl& PlayerId) const;
     const FString& GetSteamStatus() const { return Status; }

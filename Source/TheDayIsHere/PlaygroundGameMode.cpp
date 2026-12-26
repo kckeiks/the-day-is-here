@@ -48,6 +48,7 @@ APlaygroundGameState::APlaygroundGameState()
 void APlaygroundGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
+    ActiveWorld.OwnerId = GetGameInstance<UPlaygroundGameInstance>()->GetLocalProfile();
     // The last three starts are reserves if enemies cover the original pair.
     const FVector Locations[] = {{-1000,0,110}, {-400,0,110}, {-1300,-1300,110}, {1300,0,110}, {-1300,1300,110}};
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Locations); ++Index)
@@ -91,7 +92,8 @@ FString APlaygroundGameMode::GuestKey(const APlayerController* Player) const
     {
 #if UE_BUILD_DEVELOPMENT
         // One synthetic guest for unattended loopback regression tests only.
-        if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("TestReconnect")))
+        if (FApp::IsUnattended() && (FParse::Param(FCommandLine::Get(), TEXT("TestReconnect"))
+            || FParse::Param(FCommandLine::Get(), TEXT("TestPersistence"))))
             return TEXT("TestGuest");
 #endif
         return {};
@@ -116,24 +118,94 @@ void APlaygroundGameMode::RememberGuest(APlayerController* Guest)
     if (Key.IsEmpty() || !IsValid(Guest->GetPawn())) return;
     const auto* Pawn = Cast<APlaygroundCharacter>(Guest->GetPawn());
     if (!Pawn) return;
-    const FGuestState State{Pawn->GetActorLocation(), Guest->GetControlRotation(), Pawn->IsDead()};
-    DepartedGuests.Add(Key, State);
+    const FSurvivorSave State{Pawn->GetActorLocation(), Guest->GetControlRotation(), Pawn->IsDead()};
+    ActiveWorld.Guests.Add(Key, State);
     UE_LOG(LogTemp, Display, TEXT("Guest left at %s view %s"), *State.Location.ToString(), *State.View.ToString());
 }
 
-bool APlaygroundGameMode::CanSpawnAt(const FVector& Location) const
+bool APlaygroundGameMode::CanSpawnAt(const FVector& Location, const AActor* Ignore) const
 {
     const auto* Capsule = GetDefault<APlaygroundCharacter>()->GetCapsuleComponent();
-    return !Location.ContainsNaN() && Location.Z > GetWorld()->GetWorldSettings()->KillZ
+    return !Location.ContainsNaN() && FMath::Abs(Location.X) < 1550 && FMath::Abs(Location.Y) < 1550
+        && Location.Z > 0 && Location.Z < 1200
         && !GetWorld()->OverlapBlockingTestByProfile(Location, FQuat::Identity,
-            Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape());
+            Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape(), FCollisionQueryParams(NAME_None, false, Ignore));
+}
+
+bool APlaygroundGameMode::SaveWorld()
+{
+    FPlaygroundSave Snapshot = ActiveWorld;
+    bool bOwner = false;
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* PC = It->Get();
+        const auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+        if (!Pawn) return false;
+        const FSurvivorSave State{Pawn->GetActorLocation(), PC->GetControlRotation(), Pawn->IsDead()};
+        if (PC->IsLocalPlayerController())
+        {
+            Snapshot.Owner = State;
+            bOwner = true;
+        }
+        else
+        {
+            const FString Key = GuestKey(PC);
+            if (Key.IsEmpty()) return false;
+            Snapshot.Guests.Add(Key, State);
+        }
+    }
+    Snapshot.Zombies.Reset();
+    for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+        Snapshot.Zombies.Add(It->GetEncounterId(), It->GetActorLocation());
+    return bOwner && Snapshot.Zombies.Num() == 3 && Snapshot.Write();
+}
+
+bool APlaygroundGameMode::NewWorld(FString Name)
+{
+    Name.TrimStartAndEndInline();
+    if (Name.IsEmpty() || GetNetMode() != NM_Standalone || !GetGameInstance<UPlaygroundGameInstance>()->IsIdle()) return false;
+    ActiveWorld = FPlaygroundSave();
+    ActiveWorld.OwnerId = GetGameInstance<UPlaygroundGameInstance>()->GetLocalProfile();
+    ActiveWorld.Name = Name.Left(24);
+    ResetEncounter();
+    return true;
+}
+
+bool APlaygroundGameMode::LoadWorld(FGuid Id)
+{
+    if (GetNetMode() != NM_Standalone || !GetGameInstance<UPlaygroundGameInstance>()->IsIdle()) return false;
+    auto* PC = GetWorld()->GetFirstPlayerController();
+    auto* Pawn = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+    FPlaygroundSave Loaded;
+    if (!Pawn || !Loaded.Read(Id, ActiveWorld.OwnerId)) return false;
+    const auto& SavedOwner = Loaded.Owner;
+    FVector Location = SavedOwner.Location;
+    if (!CanSpawnAt(Location, Pawn))
+    {
+        APlayerStart* Safe = nullptr;
+        for (APlayerStart* Start : ArenaStarts)
+        {
+            if (!CanSpawnAt(Start->GetActorLocation(), Pawn)) continue;
+            bool bClear = true;
+            for (const auto& Zombie : Loaded.Zombies)
+                if (FVector::Dist2D(Start->GetActorLocation(), Zombie.Value) <= 300) bClear = false;
+            if (bClear) { Safe = Start; break; }
+        }
+        if (!Safe) return false;
+        Location = Safe->GetActorLocation();
+    }
+    for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
+        It->RestorePosition(Loaded.Zombies.FindChecked(It->GetEncounterId()));
+    Pawn->RestoreSurvivor(Location, SavedOwner.View, SavedOwner.bDead);
+    ActiveWorld = MoveTemp(Loaded);
+    return true;
 }
 
 void APlaygroundGameMode::RestartPlayer(AController* Player)
 {
     auto* PC = Cast<APlayerController>(Player);
     const FString Key = GuestKey(PC);
-    const FGuestState* Saved = DepartedGuests.Find(Key);
+    const FSurvivorSave* Saved = ActiveWorld.Guests.Find(Key);
     if (!Saved || PC->GetPawn())
     {
         Super::RestartPlayer(Player);
@@ -152,7 +224,7 @@ void APlaygroundGameMode::RestartPlayer(AController* Player)
     UE_LOG(LogTemp, Display, TEXT("Guest return %s at %s view %s"), bClear ? TEXT("clear") : TEXT("fallback"),
         *PC->GetPawn()->GetActorLocation().ToString(), *Saved->View.ToString());
     if (Saved->bDead) CastChecked<APlaygroundCharacter>(PC->GetPawn())->Die();
-    DepartedGuests.Remove(Key);
+    ActiveWorld.Guests.Remove(Key);
 }
 
 AActor* APlaygroundGameMode::ChoosePlayerStart_Implementation(AController* Player)
@@ -215,7 +287,7 @@ void APlaygroundGameMode::ResetEncounter()
         Players[I]->ReturnToStart(*ArenaStarts[I]);
     for (TActorIterator<APlaygroundEnemy> It(GetWorld()); It; ++It)
         It->ResetEncounter();
-    DepartedGuests.Reset();
+    ActiveWorld.Guests.Reset();
 }
 
 void APlaygroundGameState::AddBlock(const FVector& Position, const FVector& Scale)

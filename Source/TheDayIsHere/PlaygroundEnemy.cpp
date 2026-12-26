@@ -57,6 +57,7 @@ void APlaygroundEnemy::BeginPlay()
 
 void APlaygroundEnemy::InitializeEncounter(int32 Index)
 {
+    EncounterId = Index;
     InitialTransform = GetActorTransform();
     int32 Seed = FMath::Rand();
     FParse::Value(FCommandLine::Get(), TEXT("ZombieSeed="), Seed);
@@ -67,7 +68,12 @@ void APlaygroundEnemy::InitializeEncounter(int32 Index)
 
 void APlaygroundEnemy::ResetEncounter()
 {
-    SnapToStart(InitialTransform.GetLocation(), InitialTransform.Rotator());
+    RestorePosition(InitialTransform.GetLocation());
+}
+
+void APlaygroundEnemy::RestorePosition(FVector Position)
+{
+    SnapToStart(Position, InitialTransform.Rotator());
     Random.Reset();
     PreviousStop.Reset();
     Checked.Reset();

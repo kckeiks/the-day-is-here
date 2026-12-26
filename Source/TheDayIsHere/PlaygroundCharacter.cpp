@@ -170,10 +170,15 @@ void APlaygroundCharacter::ResetEncounter()
 void APlaygroundCharacter::ReturnToStart(const AActor& Start)
 {
     if (!HasAuthority() || !Controller) return;
-    const FRotator View = Start.GetActorRotation();
-    ActiveDeath = 0;
+    RestoreSurvivor(Start.GetActorLocation(), Start.GetActorRotation(), false);
+}
+
+void APlaygroundCharacter::RestoreSurvivor(FVector Location, FRotator View, bool bDead)
+{
+    if (!HasAuthority() || !Controller) return;
+    ActiveDeath = bDead ? ++DeathCount : 0;
     bIsMantling = false;
-    TeleportTo(Start.GetActorLocation(), View, false, true);
+    TeleportTo(Location, FRotator(0, View.Yaw, 0), false, true);
     Controller->SetControlRotation(View);
     ApplyLifeState();
     // The autonomous proxy predicts its own movement, including on a live reset.

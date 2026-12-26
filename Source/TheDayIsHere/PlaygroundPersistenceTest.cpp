@@ -1,0 +1,113 @@
+#if UE_BUILD_DEVELOPMENT
+#include "PlaygroundGameMode.h"
+#include "PlaygroundCharacter.h"
+#include "PlaygroundEnemy.h"
+#include "PlaygroundHUD.h"
+#include "Containers/Ticker.h"
+#include "EngineUtils.h"
+#include "InputKeyEventArgs.h"
+
+// Unattended DirectLAN only. Start solo, drive the menu, then listen for the test guest.
+void APlaygroundGameState::RunPersistenceTest()
+{
+    if (GetNetMode() != NM_Standalone && GetNetMode() != NM_Client) return;
+    const bool bReload = FParse::Param(FCommandLine::Get(), TEXT("ReloadWorld"));
+    const bool bDepart = FParse::Param(FCommandLine::Get(), TEXT("DepartFirst"));
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,
+        [this, bReload, bDepart, Step = 0, Delay = 0](float) mutable
+    {
+        auto* World = GetWorld();
+        const bool Server = HasAuthority();
+        auto* PC = World->GetFirstPlayerController();
+        auto* HUD = PC ? Cast<APlaygroundHUD>(PC->GetHUD()) : nullptr;
+        auto* Local = PC ? Cast<APlaygroundCharacter>(PC->GetPawn()) : nullptr;
+        if (!HUD || !Local) return true;
+        const FVector A(-820, 200, 98), B(-625, 255, 98);
+        const FRotator LookA(15, 85, 0), LookB(-12, 65, 0);
+        auto* Mode = World->GetAuthGameMode<APlaygroundGameMode>();
+        if (Server && Step == 0)
+        {
+            if (Delay == 0) HUD->NotifyHitBoxClick("Worlds");
+            if (bReload) HUD->NotifyHitBoxClick("Load_0");
+            else
+            {
+                if (Delay == 0) HUD->NotifyHitBoxClick("New");
+                const FKey Keys[] = {EKeys::P, EKeys::O, EKeys::R, EKeys::T};
+                if (Delay < 4)
+                {
+                    for (EInputEvent Event : {IE_Pressed, IE_Released})
+                        PC->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, Keys[Delay], Event, FPlatformTime::Cycles64()));
+                    ++Delay;
+                    return true;
+                }
+                HUD->NotifyHitBoxClick("Create");
+            }
+            if (Mode->CurrentWorld().Name != TEXT("PORT"))
+            {
+                UE_LOG(LogTemp, Error, TEXT("Persistence menu failed: %s"), *Mode->CurrentWorld().Name);
+                return false;
+            }
+            HUD->SetMenu(false);
+            if (!bReload) Local->RestoreSurvivor(A, LookA, bDepart);
+            for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
+            {
+                It->SetActorTickEnabled(false);
+                const FVector Spot(1120, -950 + 500*It->GetEncounterId(), 0);
+                if (!bReload) It->SetActorLocation(Spot);
+                if (!It->GetActorLocation().Equals(Spot, .1)) return false;
+            }
+            FURL URL = World->URL;
+            if (!World->Listen(URL)) return false;
+            ++Step;
+            return true;
+        }
+        APlaygroundCharacter* Other = nullptr;
+        for (TActorIterator<APlaygroundCharacter> It(World); It; ++It)
+            if (*It != Local) Other = *It;
+        if (!bReload)
+        {
+            if (!Server) return false;
+            if (Step == 1)
+            {
+                if (!Other) return true;
+                Other->RestoreSurvivor(B, LookB, false);
+                if (!bDepart) Other->Die();
+                ++Step;
+                return true;
+            }
+            if (bDepart && Other) return true;
+            if (!bDepart && !Other) return false;
+            HUD->SetMenu(true);
+            HUD->NotifyHitBoxClick("Worlds");
+            HUD->NotifyHitBoxClick("Save");
+            FPlaygroundSave Saved;
+            if (Saved.Read(Mode->CurrentWorld().Id, TEXT("TestOwner")) && Saved.Guests.Contains(TEXT("TestGuest")))
+                UE_LOG(LogTemp, Display, TEXT("Persistence saved PASS"));
+            return false;
+        }
+        if (!Other) return true;
+        int32 Count = 0;
+        for (TActorIterator<APlaygroundEnemy> It(World); It; ++It)
+        {
+            if (FMath::Abs(It->GetActorLocation().X - 1120) > 1) return true;
+            ++Count;
+        }
+        if (Count != 3) return true;
+        auto* Host = Server ? Local : Other;
+        auto* Guest = Server ? Other : Local;
+        if (Step < 2)
+        {
+            if (Host->IsDead() != bDepart || Guest->IsDead() == bDepart
+                || !Host->GetActorLocation().Equals(A, 4) || !Guest->GetActorLocation().Equals(B, 4)
+                || !PC->GetControlRotation().Equals(Server ? LookA : LookB, .5)) return true;
+            UE_LOG(LogTemp, Display, TEXT("Persistence restored PASS"));
+            Step = 2;
+        }
+        if (Local->IsDead() && ++Delay == 7) Local->RequestRespawn();
+        if (Host->IsDead() || Guest->IsDead()) return true;
+        if (FVector::Dist2D((bDepart ? Host : Guest)->GetActorLocation(), bDepart ? A : B) < 100) return true;
+        UE_LOG(LogTemp, Display, TEXT("Persistence respawn PASS"));
+        return false;
+    }), .15f);
+}
+#endif

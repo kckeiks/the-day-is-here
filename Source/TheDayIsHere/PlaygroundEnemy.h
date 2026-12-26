@@ -13,6 +13,8 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     void ResetEncounter();
+    int32 GetEncounterId() const { return EncounterId; }
+    void RestorePosition(FVector Position);
     void InitializeEncounter(int32 Index);
     static constexpr double BodyRadius = 36;
     static constexpr double BodyHeight = 179;
@@ -46,6 +48,7 @@ private:
     UFUNCTION(NetMulticast, Reliable)
     void SnapToStart(FVector Location, FRotator Rotation);
 
+    int32 EncounterId = INDEX_NONE;
     FTransform InitialTransform;
     FVector ApproachOffset = FVector::ZeroVector;
     float Stride = 0;

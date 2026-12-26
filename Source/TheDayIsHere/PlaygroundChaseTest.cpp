@@ -112,6 +112,8 @@ void APlaygroundGameState::BeginPlay()
     Super::BeginPlay();
 #if UE_BUILD_DEVELOPMENT
     if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"))) return;
+    if (FParse::Param(FCommandLine::Get(), TEXT("TestPersistence")))
+        return RunPersistenceTest();
     if (FParse::Param(FCommandLine::Get(), TEXT("TestEncounter")))
         return RunEncounterTest();
     if (!FParse::Param(FCommandLine::Get(), TEXT("TestChase"))) return;

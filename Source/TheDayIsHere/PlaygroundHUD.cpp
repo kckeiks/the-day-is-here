@@ -1,5 +1,6 @@
 #include "PlaygroundHUD.h"
 #include "PlaygroundCharacter.h"
+#include "PlaygroundGameMode.h"
 #include "PlaygroundGameInstance.h"
 
 #include "Engine/Canvas.h"
@@ -190,10 +191,13 @@ void APlaygroundHUD::BeginPlay()
     }
 #endif
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
-    if (!Game || !Game->IsSteamPlay()) return;
+    if (!Game || Game->GetLocalProfile().IsEmpty()) return;
     auto* PC = GetOwningPlayerController();
     EnableInput(PC);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::ToggleMenu).bExecuteWhenPaused = true;
+    auto& Typing = InputComponent->BindKey(EKeys::AnyKey, IE_Pressed, this, &ThisClass::TypeName);
+    Typing.bExecuteWhenPaused = true;
+    Typing.bConsumeInput = false;
     GConfig->GetInt(TEXT("Playground"), TEXT("FOV"), ViewAngle, GGameUserSettingsIni);
     ViewAngle = FMath::Clamp(ViewAngle, 70, 110);
     if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetFOV(ViewAngle);
@@ -227,6 +231,19 @@ void APlaygroundHUD::SetMenu(bool bOpen)
     UE_LOG(LogTemp, Display, TEXT("Playground menu open=%d paused=%d mode=%d"), bMenu, GetWorld()->IsPaused(), int32(GetNetMode()));
 }
 
+void APlaygroundHUD::TypeName(FKey Key)
+{
+    if (!bMenu || Page != EPage::Name) return;
+    if (Key == EKeys::BackSpace) WorldName.LeftChopInline(1);
+    else if (Key == EKeys::Enter) NotifyHitBoxClick("Create");
+    else if (WorldName.Len() < 24)
+    {
+        const FString Letter = Key.GetDisplayName().ToString();
+        if (Key == EKeys::SpaceBar) WorldName += TEXT(" ");
+        else if (Letter.Len() == 1 && FChar::IsAlnum(Letter[0])) WorldName += Letter;
+    }
+}
+
 void APlaygroundHUD::ToggleMenu()
 {
     if (bMenu && Page != EPage::Home) Page = EPage::Home;
@@ -243,7 +260,52 @@ void APlaygroundHUD::NotifyHitBoxClick(FName Key)
         return;
     }
     auto* Game = GetGameInstance<UPlaygroundGameInstance>();
-    if (Key == "Resume") SetMenu(false);
+    auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>();
+    if (Key == "Worlds" && Mode)
+    {
+        Page = EPage::Worlds;
+        FirstSlot = 0;
+        Slots.Reset();
+        Labels.Reset();
+        if (Game->IsIdle() && GetNetMode() == NM_Standalone)
+        {
+            Slots = FPlaygroundSave::List();
+            for (const auto& Id : Slots)
+            {
+                FPlaygroundSave Record;
+                Labels.Add(Record.Read(Id, Game->GetLocalProfile())
+                    ? Record.Name.Left(24) + TEXT("  /  ") + Id.ToString().Left(6) : TEXT("Unreadable or incompatible world"));
+            }
+        }
+    }
+    else if (Key == "Save" && Mode)
+        WorldStatus = Mode->SaveWorld() ? TEXT("Saved ") + Mode->CurrentWorld().Name : TEXT("Save failed. Check disk space and permissions.");
+    else if (Key == "New")
+    {
+        Page = EPage::Name;
+        WorldName.Reset();
+    }
+    else if (Key == "Create" && Mode && Page == EPage::Name)
+    {
+        if (Mode->NewWorld(WorldName))
+        {
+            WorldStatus = TEXT("Created ") + Mode->CurrentWorld().Name + TEXT(". Use Save World to keep it.");
+            Page = EPage::Worlds;
+        }
+    }
+    else if (Key == "Older") FirstSlot += 3;
+    else if (Key == "Newer") FirstSlot = FMath::Max(0, FirstSlot - 3);
+    else if (Page == EPage::Worlds && Mode && Key.ToString().StartsWith(TEXT("Load_")))
+    {
+        const int32 Index = FCString::Atoi(*Key.ToString().RightChop(5));
+        if (Slots.IsValidIndex(Index) && Mode->LoadWorld(Slots[Index]))
+        {
+            WorldStatus = TEXT("Loaded ") + Mode->CurrentWorld().Name;
+            Page = EPage::Home;
+        }
+        else WorldStatus = TEXT("Load failed. Missing, incompatible or damaged save, or wrong profile.");
+    }
+    else if (Key == "Resume") SetMenu(false);
     else if (Key == "Host") Game->HostSteam();
     else if (Key == "Invite") Game->ShowSteamFriends();
     else if (Key == "Leave")
@@ -304,7 +366,7 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
     auto Button = [&](FName Name, const FString& Label, float Top, bool Active = true, bool Primary = false,
                       float Left = 0, float Width = 394)
     {
-        if (Page == EPage::Home && bTitleScreen) Width = 312;
+        if (Page == EPage::Home && bTitleScreen) Width = FMath::Min(Width, 312.f);
         const FVector2D Pos(X + Left*S, Y + Top*S), Size(Width*S, 48*S);
         const bool Hover = Active && MX >= Pos.X && MX < Pos.X+Size.X && MY >= Pos.Y && MY < Pos.Y+Size.Y;
         const float Opacity = Hover ? .88f : Primary ? .72f : .52f;
@@ -339,7 +401,32 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
                 Game->IsGuest() ? TEXT("Leave Game") : TEXT("Cancel Connection"), 361);
         }
         Button("Settings", TEXT("Settings"), 473);
-        Button("Quit", TEXT("Quit"), 529);
+        Button("Quit", TEXT("Quit"), 529, true, false, 0, 115);
+        if (GetWorld()->GetAuthGameMode() && (Game->IsIdle() || Game->IsHosting()))
+            Button("Worlds", TEXT("Worlds"), 529, true, false, 123, 189);
+    }
+    else if (Page == EPage::Name)
+    {
+        Text(TEXT("TYPE A WORLD NAME   /   LETTERS AND NUMBERS"), 0, 248, 12, White, true);
+        Text(WorldName + TEXT("_"), 0, 292, 18, White);
+        Button("Create", TEXT("Create World"), 350, !WorldName.TrimStartAndEnd().IsEmpty(), true);
+        Button("Back", TEXT("Back"), 406);
+    }
+    else if (Page == EPage::Worlds)
+    {
+        auto* Mode = GetWorld()->GetAuthGameMode<APlaygroundGameMode>();
+        if (Mode) Text(TEXT("CURRENT   /   ") + Mode->CurrentWorld().Name, 0, 228, 13, White, true);
+        Button("Save", TEXT("Save World"), 254, true, true, 0, 190);
+        if (Game->IsIdle() && GetNetMode() == NM_Standalone)
+        {
+            Button("New", TEXT("New World"), 254, true, false, 198, 196);
+            Text(TEXT("LOAD WORLD   /   NEW OR LOAD DISCARDS UNSAVED PLAY"), 0, 318, 11, White);
+            for (int32 I = FirstSlot; I < FMath::Min(FirstSlot + 3, Slots.Num()); ++I)
+                Button(FName(*FString::Printf(TEXT("Load_%d"), I)), Labels[I], 345 + 54*(I-FirstSlot));
+            Button("Newer", TEXT("Newer"), 510, FirstSlot > 0, false, 0, 115);
+            Button("Older", TEXT("Older"), 510, FirstSlot+3 < Slots.Num(), false, 123, 115);
+        }
+        Button("Back", TEXT("Back"), 510, true, false, 246, 148);
     }
     else if (Page == EPage::Friends)
     {
@@ -348,10 +435,10 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
         for (int32 i = FirstHost; i < FMath::Min(FirstHost + 4, Hosts.Num()); ++i)
         {
             const auto& Lobby = Hosts[i].Session;
-            const int32 Slots = Lobby.SessionSettings.NumPublicConnections;
+            const int32 Capacity = Lobby.SessionSettings.NumPublicConnections;
             const float Row = 268 + (i - FirstHost)*55;
             Text(Lobby.OwningUserName.Left(16), 0, Row+11, 14, White, true);
-            Text(FString::Printf(TEXT("%d / %d"), Slots - Lobby.NumOpenPublicConnections, Slots), 215, Row+12, 13, White);
+            Text(FString::Printf(TEXT("%d / %d"), Capacity - Lobby.NumOpenPublicConnections, Capacity), 215, Row+12, 13, White);
             const bool Open = Lobby.NumOpenPublicConnections > 0;
             Button(FName(*FString::Printf(TEXT("Join_%d"), i)), Open ? TEXT("Join") : TEXT("Full"), Row, Open, true, 285, 109);
         }
@@ -369,6 +456,7 @@ void APlaygroundHUD::DrawMenu(UPlaygroundGameInstance* Game)
         Button("FPS", FPS > 0 ? FString::Printf(TEXT("Frame limit       %d FPS"), FPS) : TEXT("Frame limit       Unlimited"), 340);
         Button("Back", TEXT("Back"), 422, true, true);
     }
+    Text(WorldStatus, 0, 590, 12, White, true);
     Text(Game->GetSteamStatus(), 0, 620, 12, White);
     Text(Game->BuildLabel(), 0, 655, 11, White, true);
 }

@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "PlaygroundSave.h"
 #include "PlaygroundGameMode.generated.h"
 
 class UStaticMesh;
@@ -35,16 +36,15 @@ public:
     void ResetEncounter();
     void RememberGuest(APlayerController* Guest);
 
+    bool SaveWorld();
+    bool LoadWorld(FGuid Id);
+    bool NewWorld(FString Name);
+    const FPlaygroundSave& CurrentWorld() const { return ActiveWorld; }
+
 private:
-    struct FGuestState
-    {
-        FVector Location;
-        FRotator View;
-        bool bDead;
-    };
-    TMap<FString, FGuestState> DepartedGuests;
+    FPlaygroundSave ActiveWorld;
     FString GuestKey(const APlayerController* Player) const;
-    bool CanSpawnAt(const FVector& Location) const;
+    bool CanSpawnAt(const FVector& Location, const AActor* Ignore = nullptr) const;
 
     UPROPERTY()
     TArray<TObjectPtr<APlayerStart>> ArenaStarts;
@@ -67,6 +67,7 @@ public:
 private:
 #if UE_BUILD_DEVELOPMENT
     void RunEncounterTest();
+    void RunPersistenceTest();
 #endif
     // Ground-plane visibility graph built from the same boxes as the arena.
     TArray<FBox> Obstacles;

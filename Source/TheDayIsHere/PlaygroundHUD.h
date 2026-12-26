@@ -20,8 +20,14 @@ public:
     void ToggleMenu();
 
 private:
-    enum class EPage { Home, Friends, Settings };
+    enum class EPage { Home, Friends, Settings, Worlds, Name };
     EPage Page = EPage::Home;
+    void TypeName(FKey Key);
+    FString WorldName;
+    FString WorldStatus;
+    TArray<FGuid> Slots;
+    TArray<FString> Labels;
+    int32 FirstSlot = 0;
     bool bMenu = false;
     bool bCursorActive = false;
     void UpdateCursor();

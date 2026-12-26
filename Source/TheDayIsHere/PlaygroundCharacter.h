@@ -16,6 +16,7 @@ public:
     bool IsDead() const { return ActiveDeath != 0; }
     void Die();
     void RequestRespawn();
+    void RestoreSurvivor(FVector Location, FRotator View, bool bDead);
     void ReturnToStart(const AActor& Start);
 
     UFUNCTION(Server, Reliable)

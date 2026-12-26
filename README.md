@@ -72,6 +72,16 @@ Click **Respawn** in the center of the death screen or press **R** to respawn, e
 
 See the [packaged chase test](.scratch/first-playable/TEST-RECORD-06.1.md) and [death and respawn checks](.scratch/first-playable/TEST-RECORD-07-08.md) for the two-process tests.
 
+## Saving a world
+
+Open **Worlds** from the main menu or press **Esc** during play. Choose **New World**, type a name (up to 24 letters, numbers or spaces), then click **Create World**. Click **Save World** to write it to disk. You can also save the default Playground. Check the save message before quitting. Saving on exit is still pending.
+
+To resume, open **Worlds** and select a save before choosing **Play Solo** or **Host Game**. The newest saves appear first. The six characters beside a name distinguish worlds with the same name. New and Load discard unsaved play and are available only in solo mode. A loaded death still requires **Respawn** or **R**.
+
+The host keeps the files in `TheDayIsHere/Saved/Worlds` under the packaged game. Keep the local profile in Saved/Config with them. Offline play and Steam hosting use the same owner profile. Returning Steam guests use their authenticated IDs. Save after a friend disconnects to keep their last state. The LAN shortcuts bypass the profile menu.
+
+For a packaged restart check run `Scripts\Test-Persistence.ps1 -Package <Windows folder>`. The script uses an isolated user directory and a synthetic LAN guest in unattended Development builds. Run `Automation RunTests Playground.Save` in the Development console for serialization tests.
+
 ## Solo and Steam menu
 
 Extract the same **Win64 Development** ZIP on both PCs. Open **TheDayIsHere.exe** for the main menu. Play-Steam.cmd is an optional shortcut to the same EXE. The build label at the bottom must match.

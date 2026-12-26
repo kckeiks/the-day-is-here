@@ -47,7 +47,14 @@ void UPlaygroundGameInstance::Init()
 {
     Super::Init();
     bSteamPlay = !GIsEditor && !FParse::Param(FCommandLine::Get(), TEXT("DirectLAN"));
-    if (!bSteamPlay) return;
+    if (!bSteamPlay)
+    {
+#if UE_BUILD_DEVELOPMENT
+        if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("TestPersistence")))
+            LocalProfile = TEXT("TestOwner");
+#endif
+        return;
+    }
 
     if (!GConfig->GetString(TEXT("Playground"), TEXT("Profile"), LocalProfile, GGameUserSettingsIni) || LocalProfile.IsEmpty())
     {
