@@ -367,7 +367,7 @@ For a new installation:
    source/package terms, review and accept them to continue.
 
 ```powershell
-winget install --id Microsoft.VisualStudio.2022.Community --exact --source winget --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --includeRecommended"
+winget install --id Microsoft.VisualStudio.2022.Community --exact --source winget --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --add Microsoft.Net.Component.4.8.SDK --includeRecommended"
 ```
 
 This installs Visual Studio 2022 with **Desktop development with C++**, **Game
@@ -383,6 +383,7 @@ Visual Studio Community 2022 → Modify**. Select those two workloads, then chec
 - MSVC v143 C++ x64/x86 build tools, version **14.44**.
 - Windows 11 SDK **10.0.22621.0**. This SDK's product name includes Windows 11;
   it is also usable when building on a supported Windows 10 development machine.
+- .NET Framework 4.8 SDK for Unreal's SwarmInterface build module.
 - Visual Studio Tools for Unreal Engine, if available with the game workload.
 
 **Check your result:** launch Visual Studio 2022 from the Start menu. You can

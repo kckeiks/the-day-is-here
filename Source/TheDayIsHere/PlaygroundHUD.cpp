@@ -118,9 +118,9 @@ void APlaygroundHUD::DrawTeammates(const APlayerController& Local, bool bShowWor
 {
     const AGameStateBase* State = GetWorld()->GetGameState();
     if (!State || !Local.PlayerState || GetNetMode() == NM_Standalone) return;
-    const TCHAR* Role = GetNetMode() == NM_ListenServer ? TEXT("Host") : TEXT("Guest");
+    const TCHAR* SessionRole = GetNetMode() == NM_ListenServer ? TEXT("Host") : TEXT("Guest");
     const FString Session = FString::Printf(TEXT("%s  |  Player %d  |  Connected: %d"),
-        Role, Local.PlayerState->GetPlayerId(), State->PlayerArray.Num());
+        SessionRole, Local.PlayerState->GetPlayerId(), State->PlayerArray.Num());
     const float Right = Canvas->ClipX - 24.f;
     float Width, Height;
     GetTextSize(Session, Width, Height);
